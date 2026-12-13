@@ -10,6 +10,7 @@ import { Btn, ConfirmBtn, ErrorBox, Loading, Modal, Table, useInline } from '../
 
 const linesOf = (r) => (typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || []).filter(Boolean)
   .map((l, i) => { const value = (Number(l.revenue) || 0) + (Number(l.fee) || 0); return { ...l, key: i, value, price: l.qty ? value / l.qty : 0 }; });
+const A5_MAX_LINES = 5;
 const feeLabel = (t) => `Khấu trừ phí trả hàng (${fq(t.pct)}%)`;
 const totals = (r, ls) => { const value = ls.reduce((s, l) => s + l.value, 0); const fee = Number(r.fee) || ls.reduce((s, l) => s + (Number(l.fee) || 0), 0); return { value, fee, pct: value ? Math.round(fee / value * 10000) / 100 : 0, net: value - fee }; };
 
@@ -65,12 +66,11 @@ export function SalesReturnDetail({ id, onClose }) {
 }
 
 // Hóa đơn trả hàng dạng mẫu HTML của chứng từ (bảng có viền, khối chữ ký) để dựng PDF một trang dài rồi chuyển thành ảnh PNG —
-// cùng nội dung với bản in bên dưới
-function slipHtml(r, ls, t, book, settings, esc) {
+// cùng nội dung với bản in bên dưới. Không ghi tên / địa chỉ cửa hàng ở đầu phiếu.
+function slipHtml(r, ls, t, esc) {
   const td = (v, a = 'left', b = false) => `<td style="text-align:${a}">${b ? `<strong>${v}</strong>` : v}</td>`;
-  const shop = [`<strong style="font-size:13pt">${esc(book.name)}</strong>`, settings.shop_address && esc(settings.shop_address), settings.shop_phone && `ĐT: ${esc(settings.shop_phone)}`].filter(Boolean).join('<br>');
   const rows = ls.map((l, i) => `<tr>${td(i + 1, 'center')}${td(esc(l.sku))}${td(esc(l.name))}${td(esc(l.unit), 'center')}${td(fq(l.qty), 'right')}${td(money(l.price), 'right')}${td(money(l.value), 'right')}</tr>`).join('');
-  return `<table><colgroup><col><col style="width:180px"></colgroup><tbody><tr><td>${shop}</td><td style="text-align:right">Số: <strong>${esc(r.code)}</strong><br>Ngày: ${dmy(r.return_date)}</td></tr></tbody></table>
+  return `<table><colgroup><col><col style="width:180px"></colgroup><tbody><tr><td></td><td style="text-align:right">Số: <strong>${esc(r.code)}</strong><br>Ngày: ${dmy(r.return_date)}</td></tr></tbody></table>
 <p style="text-align:center; font-size:18pt; margin-top:8pt; margin-bottom:8pt"><strong>HÓA ĐƠN TRẢ HÀNG</strong></p>
 <p>Khách hàng: <strong>${esc(r.customer_name)}</strong>${r.customer_phone ? ` · ĐT: ${esc(r.customer_phone)}` : ''}</p>
 ${r.customer_address ? `<p>Địa chỉ: ${esc(r.customer_address)}</p>` : ''}
@@ -88,17 +88,19 @@ ${r.note ? `<p>Ghi chú: ${esc(r.note)}</p>` : ''}
 }
 
 export function SalesReturnSlip({ id, onClose }) {
-  const { book, settings, can, toast } = useApp();
+  const { can, toast } = useApp();
   const { r, error } = useReturn(id);
   const [busy, setBusy] = useState(false);
   const R = { textAlign: 'right' };
   const ls = r ? linesOf(r) : []; const t = r ? totals(r, ls) : null;
+  // Ít dòng hàng thì in khổ A5 ngang (nửa tờ A4), nhiều dòng thì A4 dọc
+  const small = ls.length <= A5_MAX_LINES;
   // Tải ảnh PNG để gửi khách (chỉ chủ sổ, như Tải ảnh ở các chứng từ khác)
   const downloadImage = async () => {
     setBusy(true);
     try {
       const [{ pdfBlob }, { imagesFile }, { esc }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js'), import('../lib/docs/tokens.js')]);
-      const doc = { html: slipHtml(r, ls, t, book, settings, esc), font: 'Tinos', base: 11, paper: 'A4', title: 'Hóa đơn trả hàng', code: r.code };
+      const doc = { html: slipHtml(r, ls, t, esc), font: 'Tinos', base: 11, ...(small ? { paper: 'A5', orient: 'landscape' } : { paper: 'A4' }), title: 'Hóa đơn trả hàng', code: r.code };
       const base = `hoa-don-tra-hang_${r.code}`;
       const f = await imagesFile([{ name: base, pdf: await pdfBlob(doc) }], base);
       if (await saveFile(f.name, f.blob)) toast(`Đã tạo ${f.name}${f.count > 1 ? ` (${f.count} ảnh)` : ''}`);
@@ -111,11 +113,9 @@ export function SalesReturnSlip({ id, onClose }) {
         <Btn kind="primary" icon="print" disabled={!r} onClick={() => { try { window.print(); } catch (e) { /* bỏ qua */ } }}>In</Btn></>}>
       <ErrorBox error={error} />
       {!r ? !error && <Loading /> : (
-        <div className="slip">
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div><b style={{ fontSize: 15 }}>{book.name}</b>{settings.shop_address && <div>{settings.shop_address}</div>}{settings.shop_phone && <div>ĐT: {settings.shop_phone}</div>}</div>
-            <div style={R}>Số: <b>{r.code}</b><div>Ngày: {dmy(r.return_date)}</div></div>
-          </div>
+        <div className={`slip${small ? ' slip-a5' : ''}`}>
+          <style>{small ? '@page { size: A5 landscape; margin: 8mm 10mm; }' : '@page { size: A4 portrait; margin: 10mm 14mm; }'}</style>
+          <div style={R}>Số: <b>{r.code}</b><div>Ngày: {dmy(r.return_date)}</div></div>
           <h2>HÓA ĐƠN TRẢ HÀNG</h2>
           <div>Khách hàng: <b>{r.customer_name}</b>{r.customer_phone ? ` · ĐT: ${r.customer_phone}` : ''}</div>
           {r.customer_address && <div>Địa chỉ: {r.customer_address}</div>}

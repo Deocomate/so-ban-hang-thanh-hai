@@ -436,6 +436,11 @@ span.cal-title { cursor: default; }
   body * { visibility: hidden !important; }
   .slip, .slip * { visibility: visible !important; }
   .slip { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
+  .slip.slip-a5 { padding: 0; font-size: 11pt; }
+  .slip.slip-a5 h2 { font-size: 15pt; margin: 4px 0; }
+  .slip.slip-a5 table { margin-top: 6px; }
+  .slip.slip-a5 th, .slip.slip-a5 td { padding: 3px 5px; }
+  .slip.slip-a5 .sign { margin-top: 10px; }
 }
 
 /* ---------- Đăng nhập / khởi động ---------- */
