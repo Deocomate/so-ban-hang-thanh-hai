@@ -45,6 +45,13 @@ C('Khoản vay hiện trong báo cáo (kể cả ghi nợ có chữ vay)', r2.lo
   [['Đông Ký', 3000000, 'Vay tiền: Vay xoay vốn', true], ['Thanh Hải - Xưởng', 700000, 'Tiền vay T1 (sổ tay)', false]].sort());
 C('Khoản vay cộng vào công nợ NCC', r2.suppliers.find((x) => x.id === Y).balance, 3160000);
 await E('Không vay số tiền 0', () => api.call('create_supplier_loan', { book_id: TH, supplier_id: Y, date: d, amount: 0 }), 'lớn hơn 0');
+await api.call('update_supplier_loan', { book_id: TH, id: loan.id, date: d, amount: 2500000, note: 'Vay xoay vốn T1' });
+const r2b = await api.call('rpt_purchase_month', { book_id: TH, year });
+C('Sửa khoản vay: số tiền, ghi chú và công nợ đổi theo', [r2b.loans.find((x) => x.id === loan.id).amount, r2b.loans.find((x) => x.id === loan.id).note, r2b.suppliers.find((x) => x.id === Y).balance],
+  [2500000, 'Vay tiền: Vay xoay vốn T1', 2660000]);
+const xs = await api.call('rpt_supplier_extras', { book_id: TH, supplier_id: Y, year });
+C('Khoản vay đã sửa hiện ở Chi phí khác của Sổ công nợ', xs.costs.filter((x) => x.adjust).map((x) => [x.code, x.amount]), [[loan.code, 2500000]]);
+await E('Sửa khoản vay về 0 bị chặn', () => api.call('update_supplier_loan', { book_id: TH, id: loan.id, date: d, amount: 0 }), 'lớn hơn 0');
 await api.call('delete_supplier_loan', { book_id: TH, id: loan.id });
 const r3 = await api.call('rpt_purchase_month', { book_id: TH, year });
 C('Xóa khoản vay: công nợ về như cũ', [r3.loans.length, r3.suppliers.find((x) => x.id === Y).balance], [1, 160000]);

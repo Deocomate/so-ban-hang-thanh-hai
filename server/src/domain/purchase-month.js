@@ -104,6 +104,23 @@ export function create_supplier_loan(p) {
   return { id, code };
 }
 
+// Sửa khoản vay đã ghi (ngày, số tiền, ghi chú). Đã có phiếu trả gắn vào thì không được giảm xuống dưới số đã trả.
+export function update_supplier_loan(p) {
+  const x = one(`select * from opening_debts where id = ?`, p.id);
+  if (!x || !x.code.startsWith('VAY')) fail('Không tìm thấy khoản vay');
+  requirePerm(x.book_id, 'thu_chi');
+  checkDate(x.book_id, x.debt_date);
+  const amount = rnd(num(p.amount));
+  if (!amount || amount <= 0) fail('Số tiền vay phải lớn hơn 0');
+  const d = asDate(p.date) || x.debt_date;
+  checkDate(x.book_id, d);
+  const paid = rnd(one(`select coalesce(sum(signed_amount), 0) as t from v_alloc_signed where doc_id = ?`, x.id).t);
+  if (amount < paid) fail(`Khoản vay đã trả ${paid.toLocaleString('en-US')} — số tiền vay không được nhỏ hơn số đã trả`);
+  const note = String(p.note || '').trim();
+  run(`update opening_debts set amount = ?, debt_date = ?, note = ? where id = ?`, amount, d, note ? `Vay tiền: ${note}` : 'Vay tiền', x.id);
+  return { id: x.id, code: x.code };
+}
+
 export function delete_supplier_loan(p) {
   const x = one(`select * from opening_debts where id = ?`, p.id);
   if (!x || !x.code.startsWith('VAY')) fail('Không tìm thấy khoản vay');

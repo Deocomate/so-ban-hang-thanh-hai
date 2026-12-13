@@ -5,6 +5,7 @@ import { useApp, useAction } from '../lib/store.jsx';
 import { useFunds } from '../lib/lookups.js';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { Btn, Table, Modal, Field, Input, NumInput, DateInput, Check, Select, ErrorBox } from '../components/ui.jsx';
+import { LoanForm } from './PurchaseMonth.jsx';
 
 const sum = (list, k = 'amount') => list.reduce((t, x) => t + (x[k] || 0), 0);
 const pad = (m) => String(m).padStart(2, '0');
@@ -46,6 +47,7 @@ function OtherCostForm({ sid, supName, month, year, onClose }) {
 export function SupplierExtras({ q, sid, supName, year, month }) {
   const { open, can } = useApp();
   const [adding, setAdding] = useState(false);
+  const [loan, setLoan] = useState(null); // khoản vay (mã VAY…) đang sửa
   const { data: d, error } = q;
   if (!sid) return null;
   const inPeriod = (x) => !month || Number(x.day.slice(5, 7)) === month;
@@ -57,6 +59,7 @@ export function SupplierExtras({ q, sid, supName, year, month }) {
   const retTotal = sum(rets);
   return <>
     <ErrorBox error={error} />
+    {loan && <LoanForm loan={{ ...loan, id: loan.id.slice(3), supplier_name: supName }} onClose={() => setLoan(null)} />}
     {adding && <OtherCostForm sid={sid} supName={supName} month={month} year={year} onClose={() => setAdding(false)} />}
     <section className="dbb-panel sbuy-extra">
       <div className="dbb-bar"><span>TRẢ HÀNG {tag}</span>
@@ -81,7 +84,7 @@ export function SupplierExtras({ q, sid, supName, year, month }) {
         <span className="row gap-s" style={{ alignItems: 'center' }}>
           {can('chi_phi') && <Btn small icon="plus" onClick={() => setAdding(true)}>Ghi chi phí khác</Btn>}
           <b>{money(sum(costs))}</b></span></div>
-      <Table dense rowKey="id" rows={costs} onRow={(r) => !r.adjust && open('expense', { id: r.id, service: true })}
+      <Table dense rowKey="id" rows={costs} onRow={(r) => (!r.adjust ? open('expense', { id: r.id, service: true }) : r.code?.startsWith('VAY') && can('thu_chi') && setLoan({ id: r.id, code: r.code, day: r.day, amount: r.amount, note: r.description }))}
         empty={month ? `Chưa có chi phí khác trong tháng ${month}/${year}` : `Chưa có chi phí khác trong năm ${year}`}
         columns={[
           { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.day) },

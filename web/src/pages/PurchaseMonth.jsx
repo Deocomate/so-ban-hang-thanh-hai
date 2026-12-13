@@ -49,23 +49,34 @@ function PayForm({ suppliers, month, year, vatDiv, onClose }) {
   );
 }
 
-// Ghi một khoản vay của nhà cung cấp (cộng vào công nợ phải trả NCC)
-function LoanForm({ suppliers, month, year, onClose }) {
+// Ghi một khoản vay của nhà cung cấp (cộng vào công nợ phải trả NCC).
+// loan: sửa khoản vay đã ghi ({ id, code, day, amount, note, supplier_name }) — đổi được ngày, số tiền, ghi chú, hoặc xóa.
+export function LoanForm({ suppliers, month, year, loan, onClose }) {
   const { run, busy } = useAction();
   const t = todayVN();
   const def = month && `${year}-${pad(month)}` < t.slice(0, 7) ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : t;
-  const [f, setF] = useState({ supplier_id: '', date: def, amount: null, note: '' });
+  const [f, setF] = useState(loan
+    ? { supplier_id: '', date: loan.day, amount: loan.amount, note: (loan.note || '').replace(/^Vay tiền:?\s*/, '') }
+    : { supplier_id: '', date: def, amount: null, note: '' });
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const save = async () => {
-    const r = await run('create_supplier_loan', { supplier_id: f.supplier_id, date: f.date, amount: f.amount, note: f.note.trim() || null }, (x) => `Đã ghi khoản vay ${x.code || ''}`);
+    const r = loan
+      ? await run('update_supplier_loan', { id: loan.id, date: f.date, amount: f.amount, note: f.note.trim() || null }, `Đã sửa khoản vay ${loan.code}`)
+      : await run('create_supplier_loan', { supplier_id: f.supplier_id, date: f.date, amount: f.amount, note: f.note.trim() || null }, (x) => `Đã ghi khoản vay ${x.code || ''}`);
     if (r) onClose();
   };
+  const remove = async () => {
+    if (!window.confirm(`Xóa khoản vay ${loan.code} (${money(loan.amount)})${loan.supplier_name ? ' của ' + loan.supplier_name : ''}?`)) return;
+    if (await run('delete_supplier_loan', { id: loan.id }, 'Đã xóa khoản vay')) onClose();
+  };
   return (
-    <Modal title="Ghi khoản vay của nhà cung cấp" subtitle="Số tiền vay được cộng vào công nợ phải trả nhà cung cấp. Khi trả lại, dùng nút Ghi khoản trả tiền." onClose={onClose}
-      footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} disabled={!f.supplier_id || !(f.amount > 0)} onClick={save}>Lưu</Btn></>}>
+    <Modal title={loan ? `Sửa khoản vay ${loan.code}` : 'Ghi khoản vay của nhà cung cấp'} subtitle="Số tiền vay được cộng vào công nợ phải trả nhà cung cấp. Khi trả lại, dùng nút Ghi khoản trả tiền." onClose={onClose}
+      footer={<>{loan && <Btn kind="danger" icon="trash" busy={busy} onClick={remove}>Xóa khoản vay</Btn>}<span className="grow" />
+        <Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} disabled={(!loan && !f.supplier_id) || !(f.amount > 0)} onClick={save}>Lưu</Btn></>}>
       <div className="grid">
-        <Field label="Nhà cung cấp" required wide><Select value={f.supplier_id} onChange={(v) => set('supplier_id', v)} placeholder="Chọn nhà cung cấp"
-          options={suppliers.map((s) => ({ value: s.id, label: s.name + (s.balance > 0 ? ` — còn nợ ${money(s.balance)}` : '') }))} /></Field>
+        {loan ? <Field label="Nhà cung cấp" wide><Input value={loan.supplier_name || ''} readOnly /></Field>
+          : <Field label="Nhà cung cấp" required wide><Select value={f.supplier_id} onChange={(v) => set('supplier_id', v)} placeholder="Chọn nhà cung cấp"
+            options={suppliers.map((s) => ({ value: s.id, label: s.name + (s.balance > 0 ? ` — còn nợ ${money(s.balance)}` : '') }))} /></Field>}
         <Field label="Ngày vay"><DateInput value={f.date} onChange={(v) => set('date', v)} max={t} /></Field>
         <Field label="Số tiền vay" required><NumInput value={f.amount} onChange={(v) => set('amount', v)} /></Field>
         <Field label="Ghi chú" wide><Input value={f.note} onChange={(v) => set('note', v)} placeholder="vd. Vay xoay vốn, hẹn trả T1…" /></Field>
@@ -86,7 +97,7 @@ export function PurchaseMonthReport() {
   const [year, setYear] = useState(thisYear);
   const [month, setMonth] = useState(Number(today.slice(5, 7))); // 0 = cả năm
   const [paying, setPaying] = useState(false);
-  const [lending, setLending] = useState(false);
+  const [lending, setLending] = useState(false); // true = ghi mới, object = sửa khoản vay đó
   const { run: act } = useAction();
   const { data: d, error } = useRpcData('rpt_purchase_month', { year });
   const years = useMemo(() => Array.from({ length: 6 }, (_, i) => thisYear - i).map((y) => ({ value: y, label: `Năm ${y}` })), [thisYear]);
@@ -169,7 +180,7 @@ export function PurchaseMonthReport() {
       </div>
       <ErrorBox error={error} />
       {paying && d && <PayForm suppliers={d.suppliers} month={month} year={year} vatDiv={d.vat_div || 1.08} onClose={() => setPaying(false)} />}
-      {lending && d && <LoanForm suppliers={d.suppliers} month={month} year={year} onClose={() => setLending(false)} />}
+      {lending && d && <LoanForm suppliers={d.suppliers} month={month} year={year} loan={lending === true ? null : lending} onClose={() => setLending(false)} />}
       {!d && !error && <Loading />}
       {d && <>
         <div className="seg dbb-months" role="tablist">
@@ -266,7 +277,7 @@ export function PurchaseMonthReport() {
             <span className="row gap-s" style={{ alignItems: 'center' }}>
               {can('thu_chi') && <Btn small icon="plus" onClick={() => setLending(true)}>Ghi khoản vay</Btn>}
               <b>{money(s.loan)}</b></span></div>
-          <Table dense rowKey="id" rows={loans} onRow={(r) => open('party-detail', { type: 'ncc', id: r.supplier_id })}
+          <Table dense rowKey="id" rows={loans} onRow={(r) => (r.own && can('thu_chi') ? setLending(r) : open('party-detail', { type: 'ncc', id: r.supplier_id }))}
             empty={month ? `Không có khoản vay NCC trong tháng ${month}/${year}` : `Không có khoản vay NCC trong năm ${year}`}
             columns={[
               { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.day) },
