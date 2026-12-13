@@ -56,7 +56,7 @@ export function SalesMonthReport() {
   const rets = (d?.returns || []).filter((r) => !month || mOf(r) === month);
   const s = month ? byMonth[month - 1] : stat(lines, d?.returns || []);
   const tag = month ? `T${month}` : `năm ${year}`;
-  // Như bảng tính: ngày, khách chỉ ghi ở dòng đầu của mỗi lần giao
+  // Như bảng tính: ngày, khách chỉ ghi ở dòng đầu của mỗi lần giao. Bấm tên khách: đơn đặt hàng mở hóa đơn của lần giao, đơn bán sẵn mở chính đơn (hóa đơn)
   let last = null;
   const rows = shown.map((l) => { const first = l.delivery_id !== last; last = l.delivery_id; return { ...l, first }; });
   const goodsOf = {};
@@ -117,7 +117,7 @@ export function SalesMonthReport() {
               columns={[
                 { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day).slice(0, 5) : '') },
                 { key: 'c', label: 'Khách hàng', className: 'sm-cust', render: (r) => (r.first ? <button type="button" className="sm-link" title={`Xem hóa đơn ${r.delivery_code}`}
-                  onClick={(e) => { e.stopPropagation(); open('sale-invoice', { orderId: r.order_id, deliveryId: r.delivery_id }); }}>
+                  onClick={(e) => { e.stopPropagation(); open('sale-invoice', { orderId: r.order_id, deliveryId: r.kind === 'dat_hang' ? r.delivery_id : null }); }}>
                   <b>{r.customer_name}</b><span className="cell-sub">{r.order_code}</span></button> : '') },
                 { key: 'p', label: 'Tên hàng', className: 'sm-prod', render: (r) => r.product_name },
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
