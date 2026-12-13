@@ -260,7 +260,7 @@ export function SupplierBuysPage() {
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
     { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
-    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 }, { key: 'g_st', label: 'Tình trạng TT', width: 14 },
+    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
     { key: 'receipt_code', label: 'Phiếu nhập' }];
   const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
   const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
@@ -321,8 +321,8 @@ export function SupplierBuysPage() {
                 { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
                 { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g', render: (r) => (r.first && grp(r).ship ? money(grp(r).ship) : '') },
                 { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
+                { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
-                { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
               ]}
               foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>

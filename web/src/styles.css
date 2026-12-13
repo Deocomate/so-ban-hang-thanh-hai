@@ -1886,3 +1886,6 @@ span.sbuy-st { cursor: default; display: inline-block; }
 .sbuy-st option { background: #fff; color: #222; }
 .sbuy-month tr.sbuy-row-chua td { background: color-mix(in srgb, #e2522b 9%, transparent); }
 .sbuy-month tr.sbuy-row-da td { background: color-mix(in srgb, #1f8a4c 6%, transparent); }
+/* Cột Tình trạng TT gọn: nhãn vừa chữ, không giãn hết ô */
+.sbuy-month .sbuy-stcol { width: 1%; }
+.sbuy-month select.sbuy-st, .sbuy-month span.sbuy-st { width: auto; min-width: 0; max-width: none; padding: 2px 10px; font-size: 12px; line-height: 1.5; height: auto; min-height: 0; }
