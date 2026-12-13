@@ -66,12 +66,12 @@ export function SalesMonthReport() {
 
   const ex = (l, i, ls) => (i === 0 || ls[i - 1].delivery_id !== l.delivery_id
     ? { ...l, g_goods: sum(ls.filter((x) => x.delivery_id === l.delivery_id)), g_ship: g(l.delivery_id).ship || '', g_carrier: g(l.delivery_id).carrier || g(l.delivery_id).carrier_auto || '',
-      g_ship_paid: PAY_ST[shipSt(l.delivery_id)] || '', g_total: g(l.delivery_id).total, g_st: stOf(l.delivery_id), g_debt: g(l.delivery_id).debt || '' }
+      g_ship_paid: PAY_ST[shipSt(l.delivery_id)] || '', g_st: stOf(l.delivery_id), g_debt: g(l.delivery_id).debt || '' }
     : l);
   const cols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng', width: 24 }, { key: 'product_name', label: 'Tên hàng', width: 44 }, { key: 'unit', label: 'ĐVT' },
     { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 }, { key: 'g_goods', label: 'Tổng tiền hàng', width: 14 },
-    { key: 'g_ship', label: 'Tiền vc', width: 12 }, { key: 'g_carrier', label: 'Đơn vị v/c', width: 16 }, { key: 'g_ship_paid', label: 'TT cước', width: 10 },
-    { key: 'g_total', label: 'Khách phải trả', width: 15 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_debt', label: 'Khách còn nợ', width: 14 },
+    { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_debt', label: 'Khách còn nợ', width: 14 },
+    { key: 'g_ship', label: 'Tiền VC', width: 12 }, { key: 'g_carrier', label: 'Đơn vị VC', width: 16 }, { key: 'g_ship_paid', label: 'TT', width: 10 },
     { key: 'delivery_code', label: 'Phiếu giao' }, { key: 'order_code', label: 'Đơn hàng' }];
   const doExport = () => exportXlsx(`bao-cao-thang-${year}.xlsx`, [
     { name: `Tổng hợp ${year}`, rows: [...byMonth.map((m) => ({ m: `Tháng ${m.month}`, dels: m.dels, goods: m.goods, ship: m.ship, ret: m.ret, debt: m.debt, shipOwe: m.shipOwe })),
@@ -123,14 +123,12 @@ export function SalesMonthReport() {
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
                 { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
                 { key: 'gt', label: 'Tổng tiền hàng', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(goodsOf[r.delivery_id])}</b> : '') },
-                { key: 'gs', label: 'Tiền vc', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? (g(r.delivery_id).ship ? money(g(r.delivery_id).ship) : <span className="muted">—</span>) : '') },
-                { key: 'gc', label: 'Đơn vị v/c', className: 'sbuy-g', render: (r) => (r.first ? <ShipCarrierCell g={g(r.delivery_id)} target={{ delivery_ids: [r.delivery_id] }} options={d.carrier_options || []} canEdit={canEdit} /> : '') },
-                { key: 'gsp', label: 'Đã TT/Chưa TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <ShipPaidCell g={g(r.delivery_id)} target={{ delivery_ids: [r.delivery_id] }} canEdit={canEdit} /> : '') },
-                { key: 'gp', label: 'Khách phải trả', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <><b>{money(g(r.delivery_id).total)}</b>{g(r.delivery_id).debt > 0 && <div className="cell-sub bad">còn nợ {money(g(r.delivery_id).debt)}</div>}</> : '') },
-                { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <SalePay id={r.delivery_id} g={g(r.delivery_id)} options={d.pay_options || []} canEdit={canEdit} /> : '') },
+                { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <><SalePay id={r.delivery_id} g={g(r.delivery_id)} options={d.pay_options || []} canEdit={canEdit} />{g(r.delivery_id).debt > 0 && <div className="cell-sub bad">còn nợ {money(g(r.delivery_id).debt)}</div>}</> : '') },
+                { key: 'gs', label: 'Tiền VC', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? (g(r.delivery_id).ship ? money(g(r.delivery_id).ship) : <span className="muted">—</span>) : '') },
+                { key: 'gc', label: 'Đơn vị VC', className: 'sbuy-g', render: (r) => (r.first ? <ShipCarrierCell g={g(r.delivery_id)} target={{ delivery_ids: [r.delivery_id] }} options={d.carrier_options || []} canEdit={canEdit} /> : '') },
+                { key: 'gsp', label: 'TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <ShipPaidCell g={g(r.delivery_id)} target={{ delivery_ids: [r.delivery_id] }} canEdit={canEdit} /> : '') },
               ]}
-              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(s.goods)}</b>, gt: <b>{money(s.goods)}</b>, gs: <b>{money(s.ship)}</b>,
-                gp: s.debt ? <span className="bad">còn nợ {money(s.debt)}</span> : '' } : null} />
+              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(s.goods)}</b>, gt: <b>{money(s.goods)}</b>, st: s.debt ? <span className="bad">còn nợ {money(s.debt)}</span> : '', gs: <b>{money(s.ship)}</b> } : null} />
           </section>
         )}
 
