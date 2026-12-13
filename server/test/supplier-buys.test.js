@@ -93,6 +93,14 @@ r = await api.call('rpt_supplier_buys', { book_id: TH, year });
 C('Bỏ chọn: quay về tự tính', r.groups[g[0].receipt_id].pay_status, null);
 await E('Tình trạng lạ bị chặn', () => api.call('set_buy_pay_status', { book_id: TH, receipt_ids: gk.receipt_ids, status: 'x' }), 'không hợp lệ');
 
+G('Một phiếu có 2 dòng cùng mặt hàng khác giá: giữ 2 dòng như phiếu chi tiết');
+const N = (await api.call('save_product', { book_id: TH, name: 'Nghê trườn men cổ', unit: 'Đôi', price1: 5000000 })).id;
+await api.call('save_purchase_order', { book_id: TH, request_id: rid(), mode: 'nhap', supplier_id: X, order_date: d, receive_now: true,
+  lines: [{ product_id: N, qty: 1, unit_price: 3500000 }, { product_id: N, qty: 1, unit_price: 4248000 }] });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+const ng = r.lines.filter((l) => l.product_name === 'Nghê trườn men cổ');
+C('Hai dòng riêng, đúng giá từng dòng', ng.map((l) => [l.qty, l.price]), [[1, 3500000], [1, 4248000]]);
+
 G('Quyền');
 const staff = await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: ['ban_hang'] });

@@ -428,11 +428,17 @@ export function rpt_supplier_buys(p) {
     where g.book_id = @b and po.supplier_id = @sid and g.cancelled_at is null
     order by g.receipt_date, g.code, l.line_no`, { ...o, sid }) : [];
   // Các phiếu nhập của cùng một lần giao gộp thành một nhóm (receipt_id = khóa nhóm); cùng mặt hàng + ĐVT + khách cộng thành một dòng
+  // Trong cùng một phiếu, mỗi dòng giữ riêng như phiếu chi tiết (trùng mặt hàng khác giá vẫn 2 dòng): đánh số lần xuất hiện của mặt hàng trong phiếu
   const rows = new Map();
+  const nth = new Map();
   for (const l of lines) {
     if (l.day < o.d1 || l.day > o.d2) continue;
     const grp = l.delivery_key ? `d:${l.delivery_key}` : `r:${l.receipt_id}`;
-    const k = `${grp}|${l.product_name}|${l.unit}|${l.customer_name ?? ''}`;
+    const base = `${grp}|${l.product_name}|${l.unit}|${l.customer_name ?? ''}`;
+    const seen = nth.get(`${l.receipt_id}|${base}`) || [];
+    if (!seen.includes(l.po_line_id)) seen.push(l.po_line_id);
+    nth.set(`${l.receipt_id}|${base}`, seen);
+    const k = `${base}|${seen.indexOf(l.po_line_id)}`;
     const r = rows.get(k) || { id: k, receipt_id: grp, codes: [], po_line_ids: [], po_id: l.po_id, delivery_code: l.delivery_code, day: l.day,
       order_id: l.order_id, customer_name: l.customer_name, product_name: l.product_name, unit: l.unit, qty: 0, amount: 0 };
     r.qty += l.base_qty / l.conv; r.amount += l.base_qty * l.unit_cost;
