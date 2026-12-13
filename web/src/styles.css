@@ -1919,3 +1919,10 @@ select.sbuy-st, span.sbuy-st { width: auto; min-width: 0; padding: 2px 10px; fon
 .sm-link:focus-visible { outline: 2px solid var(--accent, #1f5a6b); outline-offset: 2px; border-radius: 3px; }
 /* Ô Tình trạng TT vừa chữ */
 .sm-fit select.sbuy-st { width: auto; max-width: 110px; }
+
+/* Công nợ NCC: mỗi ô tóm tắt một màu cho dễ phân biệt (phát sinh = cam, đã trả = xanh lá, còn nợ = đỏ) */
+.debt-sum .kpi.tone-warn, .debt-sum .kpi.tone-good, .debt-sum .kpi.tone-bad { background: var(--tone-bg); border-color: color-mix(in srgb, var(--tone) 35%, var(--line)); border-left: 4px solid var(--tone); }
+.debt-sum .kpi.tone-warn { --tone: var(--warn); --tone-bg: var(--warn-bg); }
+.debt-sum .kpi.tone-good { --tone: var(--good); --tone-bg: var(--good-bg); }
+.debt-sum .kpi.tone-bad { --tone: var(--bad); --tone-bg: var(--bad-bg); }
+.debt-sum .kpi[class*="tone-"] .kpi-value, .debt-sum .kpi[class*="tone-"] .kpi-label { color: var(--tone); }

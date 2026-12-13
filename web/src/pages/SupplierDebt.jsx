@@ -20,8 +20,8 @@ export function debtByMonth(opening, months) {
   return { rows, openLeft, total: bal };
 }
 
-const Kpi = ({ label, value, sub, hero }) => (
-  <div className={`kpi${hero ? ' key' : ''}`}><span className="kpi-label">{label}</span><span className="kpi-value">{money(value)}</span>{sub && <span className="kpi-sub">{sub}</span>}</div>
+const Kpi = ({ label, value, sub, hero, tone }) => (
+  <div className={`kpi${hero ? ' key' : ''}${tone ? ` tone-${tone}` : ''}`}><span className="kpi-label">{label}</span><span className="kpi-value">{money(value)}</span>{sub && <span className="kpi-sub">{sub}</span>}</div>
 );
 
 // Cách tính phát sinh viết gọn, chỉ ghi phần có số
@@ -35,11 +35,11 @@ export function DebtSummary({ debt, month, year }) {
   return (
     <section className="dbb-panel debt-sum">
       <div className="kpis kpis-4">
-        <Kpi label={`Phát sinh ${tag}`} value={r.charge} sub={chargeNote(r)} />
-        <Kpi label={`Đã trả ${tag}`} value={r.paid} sub={month ? 'Gồm cả tiền trả cho hàng tháng trước' : 'Theo bảng Thanh toán'} />
+        <Kpi tone="warn" label={`Phát sinh ${tag}`} value={r.charge} sub={chargeNote(r)} />
+        <Kpi tone="good" label={`Đã trả ${tag}`} value={r.paid} sub={month ? 'Gồm cả tiền trả cho hàng tháng trước' : 'Theo bảng Thanh toán'} />
         {month
-          ? <Kpi label={`Còn nợ hàng ${tag}`} value={r.left} sub={r.charge > 0 ? `Đã cấn ${money(r.charge - r.left)} (tính đến nay)` : null} />
-          : <Kpi label={`Nợ từ trước năm ${year}`} value={rows[0].opening} sub={rows[0].opening > 0 ? (openLeft ? `Còn ${money(openLeft)} chưa trả` : 'Đã trả hết') : null} />}
+          ? <Kpi tone="bad" label={`Còn nợ hàng ${tag}`} value={r.left} sub={r.charge > 0 ? `Đã cấn ${money(r.charge - r.left)} (tính đến nay)` : null} />
+          : <Kpi tone="bad" label={`Nợ từ trước năm ${year}`} value={rows[0].opening} sub={rows[0].opening > 0 ? (openLeft ? `Còn ${money(openLeft)} chưa trả` : 'Đã trả hết') : null} />}
         <Kpi hero label="Tổng còn nợ" value={total} sub={`Đến hết ${year === Number(new Date().getFullYear()) ? 'hôm nay' : `năm ${year}`}, cả các tháng trước`} />
       </div>
     </section>
