@@ -79,7 +79,7 @@ export function ShipCell({ g, target, options, canEdit }) {
       <b className="num">{g.ship ? money(g.ship) : <span className="muted">—</span>}</b>
       <div className="ship-sub">
         <CarrierCell value={g.carrier} auto={g.carrier_auto} options={options} canEdit={canEdit} save={(v) => save({ carrier: v })} addOption={addOption} />
-        {(g.ship > 0 || g.ship_paid) && <StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa" empty="TT cước?"
+        {<StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa" empty="TT cước?"
           autoHint="Tự tính theo phiếu chi trả lái xe" save={(v) => save({ paid: v })} />}
       </div>
     </div>
@@ -121,7 +121,7 @@ export function ShipCarrierCell({ g, target, options, canEdit }) {
 }
 export function ShipPaidCell({ g, target, canEdit }) {
   const s = useShipSave(target);
-  if (!(g.ship > 0) && !g.ship_paid) return <span className="muted">—</span>;
+  // Luôn cho chọn, kể cả lần giao chưa ghi tiền cước (xe nhà, xe của khách…)
   return <StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa" empty="Chọn"
     autoHint="Tự tính theo phiếu chi trả lái xe" save={(v) => s.save({ paid: v })} />;
 }
