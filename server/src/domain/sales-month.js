@@ -8,6 +8,18 @@ import { carrierName } from '../lib/labels.js';
 
 export const SHIP_CARRIER_OPTIONS = ['Xe nhà', 'Shopee Express', 'BEST Express', 'Viettel Post', 'Giao hàng tiết kiệm'];
 const ST = ['da', 'chua'];
+// Tình trạng TT của khách cho một lần giao (Báo cáo tháng): chưa trả, hoặc trả bằng hình thức / tài khoản nào
+export const SALE_PAY_OPTIONS = ['Chưa TT', 'TT TM', 'CK Công ty', 'CK HKD', 'CK Mẹ', 'CK Mai'];
+// Đoán hình thức theo tên quỹ đã nhận tiền (tiền mặt → TT TM; TK công ty / HKD / Mẹ / Mai → CK tương ứng)
+export function payLabelOfFund(name) {
+  const n = String(name || '').toLowerCase();
+  if (/tiền mặt|tm/.test(n)) return 'TT TM';
+  if (/công ty|cty/.test(n)) return 'CK Công ty';
+  if (/hkd/.test(n)) return 'CK HKD';
+  if (/mẹ/.test(n)) return 'CK Mẹ';
+  if (/mai/.test(n)) return 'CK Mai';
+  return null;
+}
 
 // Vận chuyển của các phiếu giao: cước (chuyến lái xe → vận đơn → phí vận chuyển trên hóa đơn), đơn vị và đã trả cước chưa (tự tính + chọn tay)
 export function shipOfDeliveries(dids) {
@@ -71,7 +83,9 @@ export function rpt_sales_month(p) {
     const funds = allN(`select f.name from payment_allocations a join payments py on py.id = a.payment_id join funds f on f.id = py.fund_id
       where a.doc_type = 'don_ban' and a.doc_id = @oid and py.voided = 0 and py.direction = 'thu' group by f.id order by sum(a.amount) desc`, { oid: d.order_id }).map((x) => x.name);
     groups[id] = { ...shipOfDeliveries([id]), total: rnd(total), debt: rnd(d.kind === 'dat_hang' ? left : Math.min(left, total)),
-      pay_status: d.pay_status || null, pay_auto: left > 0.5 ? 'chua' : 'da', funds };
+      // Bản cũ lưu 'da' / 'chua': 'chua' đọc là Chưa TT, 'da' coi như chưa chọn (lấy theo quỹ)
+      pay_status: d.pay_status === 'chua' ? 'Chưa TT' : d.pay_status === 'da' ? null : d.pay_status || null,
+      pay_auto: left > 0.5 ? 'Chưa TT' : funds.map(payLabelOfFund).find(Boolean) || 'Đã TT', funds };
   }
   const returns = allN(`select x.id, r.id as return_id, r.code, r.return_date as day, r.reason, so.id as order_id, coalesce(c.name, 'Khách lẻ') as customer_name,
       p.name as product_name, coalesce(nullif(l.unit_name, ''), p.unit) as unit, coalesce(nullif(l.unit_conv, 0), 1) as conv, x.qty as base_qty, x.revenue
@@ -80,7 +94,7 @@ export function rpt_sales_month(p) {
       join products p on p.id = x.product_id left join customers c on c.id = so.customer_id
     where r.book_id = @b and r.return_date between @d1 and @d2 order by r.return_date, r.created_at, r.code`, o)
     .map(({ conv, base_qty, revenue, ...x }) => ({ ...x, qty: rnd(base_qty / conv, 4), amount: rnd(revenue) }));
-  return { year, lines, groups, returns, carrier_options: shipCarrierOptions(b) };
+  return { year, lines, groups, returns, carrier_options: shipCarrierOptions(b), pay_options: SALE_PAY_OPTIONS };
 }
 
 const idList = (v) => [...new Set((Array.isArray(v) ? v : []).map(String))];
@@ -123,14 +137,14 @@ export function set_ship_info(p) {
   return { ok: true, options: shipCarrierOptions(b) };
 }
 
-// "Tình trạng TT" của khách cho một lần giao chọn tay ('da' / 'chua'); trống = tự tính theo công nợ. Chỉ là đánh dấu, không đổi tiền.
+// "Tình trạng TT" của khách cho một lần giao chọn tay (một trong SALE_PAY_OPTIONS); trống = tự tính theo công nợ và quỹ nhận tiền. Chỉ là đánh dấu, không đổi tiền.
 export function set_sale_pay_status(p) {
   const b = p.book_id;
   requirePerm(b, 'ban_hang');
   const ids = idList(p.delivery_ids);
   if (!ids.length) fail('Chưa chọn lần giao');
   if (ids.length > 50) fail('Chọn quá nhiều phiếu giao');
-  if (p.status && !ST.includes(p.status)) fail('Tình trạng không hợp lệ');
+  if (p.status && !SALE_PAY_OPTIONS.includes(p.status)) fail('Tình trạng không hợp lệ');
   if (val(`select count(*) from deliveries where book_id = ? and id in (select value from json_each(?))`, b, JSON.stringify(ids)) !== ids.length) fail('Có phiếu giao không thuộc sổ này');
   run(`update deliveries set pay_status = ? where book_id = ? and id in (select value from json_each(?))`, p.status || null, b, JSON.stringify(ids));
   return { ok: true, status: p.status || null };

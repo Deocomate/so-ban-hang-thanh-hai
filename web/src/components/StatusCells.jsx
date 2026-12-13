@@ -86,3 +86,44 @@ export function ShipCell({ g, target, options, canEdit }) {
     </div>
   );
 }
+
+// Ô chọn một trong nhiều lựa chọn (vd. Tình trạng TT: Chưa TT, TT TM, CK Công ty…): "Chưa TT" màu đỏ cam, còn lại màu xanh
+export function OptionPill({ value, auto, options, save, canEdit, autoHint = 'Tự tính', label = 'Tình trạng thanh toán', unpaid = 'Chưa TT' }) {
+  const [v, setV] = useState(value || null);
+  useEffect(() => setV(value || null), [value]);
+  const cur = v || auto || null;
+  const cls = `sbuy-st ${!cur ? 'none' : cur === unpaid ? 'chua' : 'da'}${v ? '' : ' auto'}`;
+  const tip = v ? 'Đã chọn tay' : `${autoHint} — chọn để ghi cố định`;
+  if (!canEdit) return cur ? <span className={cls} title={tip}>{cur}</span> : <span className="muted">—</span>;
+  const pick = async (x) => {
+    const next = x === '__auto' ? null : x || null; const prev = v; setV(next);
+    if (!(await save(next))) setV(prev);
+  };
+  const list = cur && !options.includes(cur) ? [cur, ...options] : options;
+  return (
+    <select className={cls} value={cur || ''} title={tip} aria-label={label} onClick={stop} onChange={(e) => pick(e.target.value)}>
+      {!cur && <option value="">Chọn</option>}
+      {list.map((o) => <option key={o} value={o}>{o}</option>)}
+      {v && <option value="__auto">↺ Bỏ chọn{auto ? ` (tự tính: ${auto})` : ''}</option>}
+    </select>
+  );
+}
+
+// Ba ô vận chuyển tách riêng (Báo cáo tháng): Đơn vị v/c và Đã TT / Chưa TT cước
+export function useShipSave(target) {
+  const { run } = useAction();
+  return {
+    save: (patch) => run('set_ship_info', { ...target, ...patch }),
+    addOption: async (v) => (await run('set_ship_info', { add_option: v }))?.options,
+  };
+}
+export function ShipCarrierCell({ g, target, options, canEdit }) {
+  const s = useShipSave(target);
+  return <CarrierCell value={g.carrier} auto={g.carrier_auto} options={options} canEdit={canEdit} save={(v) => s.save({ carrier: v })} addOption={s.addOption} />;
+}
+export function ShipPaidCell({ g, target, canEdit }) {
+  const s = useShipSave(target);
+  if (!(g.ship > 0) && !g.ship_paid) return <span className="muted">—</span>;
+  return <StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa" empty="Chọn"
+    autoHint="Tự tính theo phiếu chi trả lái xe" save={(v) => s.save({ paid: v })} />;
+}

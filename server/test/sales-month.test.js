@@ -30,19 +30,19 @@ let r = await api.call('rpt_sales_month', { book_id: TH, year });
 C('Hai lần giao, đủ dòng hàng', r.lines.map((l) => [l.customer_name, l.qty, l.price, l.amount]), [['Chú Dũng', 100, 16000, 1600000], ['Chị Hảo', 50, 16000, 800000]]);
 const [ga, gb] = r.lines.map((l) => r.groups[l.delivery_id]);
 C('Cước vận chuyển theo phí trên hóa đơn', [ga.ship, gb.ship], [300000, 0]);
-C('Khách trả đủ: Đã TT; chưa trả: Chưa TT', [ga.pay_auto, gb.pay_auto, ga.debt, gb.debt], ['da', 'chua', 0, 800000]);
+C('Khách trả đủ: theo quỹ nhận tiền; chưa trả: Chưa TT', [ga.pay_auto, gb.pay_auto, ga.debt, gb.debt], ['TT TM', 'Chưa TT', 0, 800000]);
 C('Tiền về đâu theo phiếu thu của đơn', ga.funds.length, 1);
 C('Danh sách đơn vị vận chuyển mặc định', r.carrier_options.slice(0, 2), ['Xe nhà', 'Shopee Express']);
 
 G('Chọn tay vận chuyển và tình trạng TT');
 const dA = r.lines[0].delivery_id; const dB = r.lines[1].delivery_id;
 await api.call('set_ship_info', { book_id: TH, delivery_ids: [dA], carrier: 'Viettel Post', paid: 'chua' });
-await api.call('set_sale_pay_status', { book_id: TH, delivery_ids: [dB], status: 'da' });
+await api.call('set_sale_pay_status', { book_id: TH, delivery_ids: [dB], status: 'CK Công ty' });
 const add = await api.call('set_ship_info', { book_id: TH, add_option: 'Xe anh Tuấn' });
 await api.call('set_ship_info', { book_id: TH, add_option: 'xe anh tuấn' });
 r = await api.call('rpt_sales_month', { book_id: TH, year });
 C('Lưu đơn vị và đã trả cước', [r.groups[dA].carrier, r.groups[dA].ship_paid], ['Viettel Post', 'chua']);
-C('Lưu tình trạng TT chọn tay', r.groups[dB].pay_status, 'da');
+C('Lưu tình trạng TT chọn tay', [r.groups[dB].pay_status, r.pay_options.length], ['CK Công ty', 6]);
 C('Thêm đơn vị mới (không trùng)', [add.options.filter((x) => /tuấn/i.test(x)).length, r.carrier_options.includes('Xe anh Tuấn')], [1, true]);
 await api.call('set_ship_info', { book_id: TH, delivery_ids: [dA], paid: null });
 r = await api.call('rpt_supplier_buys', { book_id: TH, year });
@@ -50,14 +50,14 @@ C('Sổ công nợ có danh sách đơn vị vận chuyển', r.carrier_options.
 r = await api.call('rpt_sales_month', { book_id: TH, year });
 C('Bỏ chọn đã trả cước, giữ đơn vị', [r.groups[dA].carrier, r.groups[dA].ship_paid], ['Viettel Post', null]);
 await E('Tình trạng lạ bị chặn', () => api.call('set_ship_info', { book_id: TH, delivery_ids: [dA], paid: 'x' }), 'không hợp lệ');
-await E('Phiếu giao lạ bị chặn', () => api.call('set_sale_pay_status', { book_id: TH, delivery_ids: ['khong-co'], status: 'da' }), 'không thuộc sổ');
+await E('Phiếu giao lạ bị chặn', () => api.call('set_sale_pay_status', { book_id: TH, delivery_ids: ['khong-co'], status: 'TT TM' }), 'không thuộc sổ');
 
 G('Quyền');
 await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { xem_bao_cao: false, ban_hang: false } });
 api.as(await api.user('nv@gomsu.vn'));
 await E('Không có quyền xem báo cáo bị chặn', () => api.call('rpt_sales_month', { book_id: TH, year }), 'quyền');
-await E('Không có quyền bán hàng không sửa được', () => api.call('set_sale_pay_status', { book_id: TH, delivery_ids: [dA], status: 'da' }), 'quyền');
+await E('Không có quyền bán hàng không sửa được', () => api.call('set_sale_pay_status', { book_id: TH, delivery_ids: [dA], status: 'TT TM' }), 'quyền');
 
 finish('Báo cáo tháng (bán hàng)');
 
