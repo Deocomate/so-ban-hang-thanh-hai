@@ -25,7 +25,6 @@ export function StatusPill({ value, auto, save, canEdit, autoHint = 'Tự tính'
       {!cur && <option value="">{empty}</option>}
       <option value="da">Đã TT</option>
       <option value="chua">Chưa TT</option>
-      {st && <option value="auto">↺ Bỏ chọn{auto ? ` (tự tính: ${PAY_ST[auto]})` : ''}</option>}
     </select>
   );
 }
