@@ -110,12 +110,12 @@ export function SalesMonthReport() {
         </section>
 
         {month > 0 && (
-          <section className="dbb-panel sbuy-month">
+          <section className="dbb-panel sbuy-month sm-fit">
             <div className="dbb-bar"><span>BÁN HÀNG T{pad(month)}.{year}</span><b>{money(s.goods)}</b></div>
             <Table dense rowKey="id" rows={rows} onRow={(r) => open('order', { id: r.order_id })} empty={`Không giao hàng trong tháng ${month}/${year}`}
               rowClass={(r) => `${r.first ? 'sbuy-first ' : ''}sbuy-row-${unpaidOf(r.delivery_id) ? 'chua' : 'da'}`}
               columns={[
-                { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
+                { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day).slice(0, 5) : '') },
                 { key: 'c', label: 'Khách hàng', className: 'sm-cust', render: (r) => (r.first ? <><b>{r.customer_name}</b><div className="cell-sub">{r.order_code}</div></> : '') },
                 { key: 'p', label: 'Tên hàng', className: 'sm-prod', render: (r) => r.product_name },
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
