@@ -9,7 +9,7 @@ import { exportXlsx } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 import { SupplierExtras } from './SupplierExtras.jsx';
 import { DebtSummary, debtByMonth } from './SupplierDebt.jsx';
-import { StatusPill, ShipCell, PAY_ST } from '../components/StatusCells.jsx';
+import { StatusPill, PAY_ST } from '../components/StatusCells.jsx';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -164,9 +164,6 @@ function PayStatusCell({ g, auto, canEdit }) {
     save={(next) => run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next })} />;
 }
 
-// Vận chuyển của lần nhập: lần giao thẳng cho khách lưu trên phiếu giao (dùng chung Báo cáo tháng), còn lại lưu trên phiếu nhập
-const shipTarget = (g) => (g.delivery_ids?.length ? { delivery_ids: g.delivery_ids } : { receipt_ids: g.receipt_ids });
-
 export function SupplierBuysPage() {
   const { open, can } = useApp();
   const [edit, setEdit] = useState(null);
@@ -199,15 +196,13 @@ export function SupplierBuysPage() {
   // Như bảng tính: ngày và tên khách chỉ ghi ở dòng đầu của mỗi lần nhập
   let last = null;
   const rows = shown.map((l) => { const first = l.receipt_id !== last; last = l.receipt_id; return { ...l, first }; });
-  // Cột của cả lần nhập (như bảng tính): tổng tiền, vận chuyển, tổng thanh toán, tiền về đâu — ghi ở dòng đầu
+  // Cột của cả lần nhập (như bảng tính): tổng tiền, tình trạng TT, tiền về đâu — ghi ở dòng đầu
   const grpTotal = {};
   for (const l of shown) grpTotal[l.receipt_id] = (grpTotal[l.receipt_id] || 0) + l.amount;
   const grp = (r) => d?.groups?.[r.receipt_id] || { ship: 0, funds: [], receipt_ids: [] };
   const fundsOf = (g) => (g.picked?.length ? g.picked : g.funds);
-  const firsts = rows.filter((r) => r.first);
-  const shipTotal = firsts.reduce((t, r) => t + grp(r).ship, 0);
   const exRow = (l, i, ls) => (i === 0 || ls[i - 1].receipt_id !== l.receipt_id
-    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', '), g_st: PAY_ST[stOf(l)], g_carrier: grp(l).carrier || grp(l).carrier_auto || '', g_ship_paid: PAY_ST[grp(l).ship_paid || grp(l).ship_paid_auto] || '' }
+    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_funds: fundsOf(grp(l)).join(', '), g_st: PAY_ST[stOf(l)] }
     : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
@@ -248,7 +243,7 @@ export function SupplierBuysPage() {
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
     { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
-    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_carrier', label: 'Đơn vị VC', width: 16 }, { key: 'g_ship_paid', label: 'TT VC', width: 10 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
+    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
     { key: 'receipt_code', label: 'Phiếu nhập' }];
   const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
   const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
@@ -262,7 +257,7 @@ export function SupplierBuysPage() {
       columns: [{ key: 'm', label: 'Tháng', width: 16 }, { key: 'buy', label: 'Hàng nhập (gồm VC)', width: 18 }, { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'cost', label: 'Chi phí khác', width: 14 }, { key: 'charge', label: 'Phát sinh', width: 16 },
         { key: 'paid', label: 'Đã trả', width: 16 }, { key: 'left', label: 'Còn nợ hàng tháng này', width: 20 }, { key: 'e', label: 'Nợ cuối tháng', width: 16 }] },
     { name: 'Thanh toán', rows: pd?.pays || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'fund', label: 'Tài khoản', width: 18 }, { key: 'amount', label: 'Số tiền', width: 16 }, { key: 'paid', label: 'Thực trả', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
-    ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines), g_ship: m.lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0) }].map((x) => (x.product_name === 'TỔNG CỘNG' ? { ...x, g_pay: x.g_total + x.g_ship } : x)), columns: lineCols })),
+    ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines) }], columns: lineCols })),
   ]);
 
   return (
@@ -307,12 +302,10 @@ export function SupplierBuysPage() {
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
                 { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
                 { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
-                { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g ship-col', render: (r) => (r.first ? <ShipCell g={grp(r)} target={shipTarget(grp(r))} options={d.carrier_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
-                { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
                 { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
               ]}
-              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
+              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b> } : null} />
           </section>
         )}
         {month > 0 && <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={month} />}

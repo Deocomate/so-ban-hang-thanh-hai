@@ -1906,7 +1906,6 @@ select.sbuy-st, span.sbuy-st { width: auto; min-width: 0; padding: 2px 10px; fon
 /* Báo cáo tháng: tên hàng, tên khách đủ rộng (bảng cuộn ngang khi màn hình hẹp) */
 .sbuy-month td.sm-prod { min-width: 210px; }
 .sbuy-month td.sm-cust { min-width: 140px; }
-.sbuy-month td.ship-col { min-width: 210px; }
 /* Báo cáo tháng: ô Đơn vị v/c vừa chữ */
 .sbuy-month td .ship-carrier { max-width: 170px; }
 /* Báo cáo tháng: bảng tháng co vừa một khung, không phải kéo ngang — chữ nhỏ hơn, tiêu đề / tên hàng / tên khách xuống dòng */
