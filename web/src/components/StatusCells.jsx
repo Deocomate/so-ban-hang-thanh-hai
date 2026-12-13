@@ -9,7 +9,7 @@ export const PAY_ST = { da: 'Đã TT', chua: 'Chưa TT' };
 const stop = (e) => e.stopPropagation();
 
 // value: chọn tay ('da' | 'chua' | null); auto: tự tính ('da' | 'chua' | null); save(next) → Promise<bool>
-export function StatusPill({ value, auto, save, canEdit, autoHint = 'Tự tính', label = 'Tình trạng thanh toán' }) {
+export function StatusPill({ value, auto, save, canEdit, autoHint = 'Tự tính', label = 'Tình trạng thanh toán', empty = 'Chọn' }) {
   const [st, setSt] = useState(value || null);
   useEffect(() => setSt(value || null), [value]);
   const cur = st || auto || null;
@@ -22,7 +22,7 @@ export function StatusPill({ value, auto, save, canEdit, autoHint = 'Tự tính'
   };
   return (
     <select className={cls} value={cur || ''} title={tip} aria-label={label} onClick={stop} onChange={(e) => pick(e.target.value)}>
-      {!cur && <option value="">Chọn</option>}
+      {!cur && <option value="">{empty}</option>}
       <option value="da">Đã TT</option>
       <option value="chua">Chưa TT</option>
       {st && <option value="auto">↺ Bỏ chọn{auto ? ` (tự tính: ${PAY_ST[auto]})` : ''}</option>}
@@ -80,7 +80,7 @@ export function ShipCell({ g, target, options, canEdit }) {
       <b className="num">{g.ship ? money(g.ship) : <span className="muted">—</span>}</b>
       <div className="ship-sub">
         <CarrierCell value={g.carrier} auto={g.carrier_auto} options={options} canEdit={canEdit} save={(v) => save({ carrier: v })} addOption={addOption} />
-        {(g.ship > 0 || g.ship_paid) && <StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa"
+        {(g.ship > 0 || g.ship_paid) && <StatusPill value={g.ship_paid} auto={g.ship_paid_auto} canEdit={canEdit} label="Đã trả cước vận chuyển chưa" empty="TT cước?"
           autoHint="Tự tính theo phiếu chi trả lái xe" save={(v) => save({ paid: v })} />}
       </div>
     </div>

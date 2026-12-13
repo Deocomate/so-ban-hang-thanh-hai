@@ -307,7 +307,7 @@ export function SupplierBuysPage() {
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
                 { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
                 { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
-                { key: 'gs', label: 'Vận chuyển', className: 'sbuy-g ship-col', render: (r) => (r.first ? <ShipCell g={grp(r)} target={shipTarget(grp(r))} options={d.carrier_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
+                { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g ship-col', render: (r) => (r.first ? <ShipCell g={grp(r)} target={shipTarget(grp(r))} options={d.carrier_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
                 { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
