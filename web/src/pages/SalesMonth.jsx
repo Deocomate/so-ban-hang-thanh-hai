@@ -116,7 +116,9 @@ export function SalesMonthReport() {
               rowClass={(r) => `${r.first ? 'sbuy-first ' : ''}sbuy-row-${unpaidOf(r.delivery_id) ? 'chua' : 'da'}`}
               columns={[
                 { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day).slice(0, 5) : '') },
-                { key: 'c', label: 'Khách hàng', className: 'sm-cust', render: (r) => (r.first ? <><b>{r.customer_name}</b><div className="cell-sub">{r.order_code}</div></> : '') },
+                { key: 'c', label: 'Khách hàng', className: 'sm-cust', render: (r) => (r.first ? <button type="button" className="sm-link" title={`Xem hóa đơn ${r.delivery_code}`}
+                  onClick={(e) => { e.stopPropagation(); open('sale-invoice', { orderId: r.order_id, deliveryId: r.delivery_id }); }}>
+                  <b>{r.customer_name}</b><span className="cell-sub">{r.order_code}</span></button> : '') },
                 { key: 'p', label: 'Tên hàng', className: 'sm-prod', render: (r) => r.product_name },
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
                 { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
@@ -152,11 +154,12 @@ export function SalesMonthReport() {
 
         <section className="dbb-panel sbuy-extra">
           <div className="dbb-bar"><span>KHÁCH TRẢ HÀNG {month ? `T${pad(month)}.${year}` : `NĂM ${year}`}</span><b>{s.ret ? `−${money(s.ret)}` : money(0)}</b></div>
-          <Table dense rowKey="id" rows={retRows} onRow={(r) => open('order', { id: r.order_id })} rowClass={(r) => (r.first ? 'sbuy-first' : '')}
+          <Table dense rowKey="id" rows={retRows} onRow={(r) => open('sale-return', { id: r.return_id })} rowClass={(r) => (r.first ? 'sbuy-first' : '')}
             empty={month ? `Không có khách trả hàng trong tháng ${month}/${year}` : `Không có khách trả hàng trong năm ${year}`}
             columns={[
               { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
-              { key: 'c', label: 'Phiếu trả', className: 'nowrap', render: (r) => (r.first ? <>{r.code}{r.reason && <div className="cell-sub">{r.reason}</div>}</> : '') },
+              { key: 'c', label: 'Phiếu trả', className: 'nowrap', render: (r) => (r.first ? <><button type="button" className="sm-link" title={`Xem phiếu trả ${r.code}`}
+                onClick={(e) => { e.stopPropagation(); open('sale-return', { id: r.return_id }); }}>{r.code}</button>{r.reason && <div className="cell-sub">{r.reason}</div>}</> : '') },
               { key: 'k', label: 'Khách hàng', render: (r) => (r.first ? <b>{r.customer_name}</b> : '') },
               { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
               { key: 'u', label: 'ĐVT', render: (r) => r.unit },
