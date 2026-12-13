@@ -123,6 +123,15 @@ const e2 = await editPn3(9, { supplier_id: Y });
 C('Đổi nhà cung cấp: phiếu chi chuyển sang NCC mới', [(await api.one('payments', TH, [['id', 'eq', pay3.id]])).party_id, (await po(pn3.id)).supplier_id], [Y, Y]);
 C('Công nợ NCC mới = giá trị phiếu − đã trả', (await supp(Y)).payable, 54000 - 20000);
 C('Báo đã chuyển phiếu chi', e2.notices.some((x) => x.includes(pay3.code)), true);
+const pn4 = await api.call('save_purchase_order', { book_id: TH, request_id: rid(), mode: 'nhap', supplier_id: Y, order_date: d, receive_now: true,
+  lines: [{ product_id: Cp, qty: 10, unit_price: 1000 }, { product_id: A, qty: 5, unit_price: 2000 }] });
+const l4 = await api.q('purchase_order_lines', TH, [['po_id', 'eq', pn4.id]], 'line_no');
+await api.call('save_purchase_order', { book_id: TH, request_id: rid(), id: pn4.id, supplier_id: Y, order_date: d, status: 'xac_nhan',
+  lines: [{ id: l4[0].id, product_id: Cp, qty: 10, unit_price: 1000 }, { id: l4[1].id, product_id: A, qty: 6, unit_price: 2000 }] });
+const payY = (await supp(Y)).payable;
+await api.call('save_purchase_order', { book_id: TH, request_id: rid(), id: pn4.id, supplier_id: Y, order_date: d, status: 'xac_nhan',
+  lines: [{ id: l4[0].id, product_id: Cp, qty: 10, unit_price: 1000 }, { product_id: B, qty: 3, unit_price: 500 }] });
+C('Sửa phiếu đã nhập nhiều lần, bỏ dòng và thêm dòng mới: lưu được, công nợ theo số mới', [(await po(pn4.id)).received_value, (await supp(Y)).payable], [11500, payY - 12000 + 1500]);
 await api.call('update_po_info', { id: pn3.id, note: 'Hàng về đủ', invoice_no: '0009999' });
 C('Lưu nhanh ghi chú và số hóa đơn', [(await po(pn3.id)).note, (await po(pn3.id)).invoice_no], ['Hàng về đủ', '0009999']);
 

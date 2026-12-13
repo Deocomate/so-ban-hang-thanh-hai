@@ -162,6 +162,13 @@ export function save_purchase_order(p) {
     const ks = JSON.stringify(keep);
     run(`update sales_order_lines set po_line_id = null where po_line_id in
       (select id from purchase_order_lines where po_id = ? and id not in (select value from json_each(?)))`, po.id, ks);
+    // Dòng bị bỏ khi sửa phiếu đã nhập kho: các lần nhập đã hủy (không còn trên thẻ kho) vẫn trỏ tới dòng đó → bỏ dòng hàng của lần nhập đã hủy
+    // để xóa được dòng (lần nhập còn hiệu lực trỏ tới dòng đã bị hủy ở trên khi redo, nên không mất số liệu kho / công nợ)
+    const gone = `select l.id from goods_receipt_lines l join goods_receipts g on g.id = l.receipt_id where g.cancelled_at is not null and l.po_line_id in
+      (select id from purchase_order_lines where po_id = ? and id not in (select value from json_each(?)))`;
+    run(`update supplier_return_lines set receipt_line_id = null where receipt_line_id in (${gone})
+      and return_id in (select id from supplier_returns where cancelled_at is not null)`, po.id, ks);
+    run(`delete from goods_receipt_lines where id in (${gone})`, po.id, ks);
     run(`delete from purchase_order_lines where po_id = ? and id not in (select value from json_each(?))`, po.id, ks);
 
     let dep = null, rcv = null;
