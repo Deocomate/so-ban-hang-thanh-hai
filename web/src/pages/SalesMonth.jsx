@@ -113,8 +113,8 @@ export function SalesMonthReport() {
               rowClass={(r) => `${r.first ? 'sbuy-first ' : ''}sbuy-row-${stOf(r.delivery_id)}`}
               columns={[
                 { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
-                { key: 'c', label: 'Khách hàng', render: (r) => (r.first ? <><b>{r.customer_name}</b><div className="cell-sub">{r.order_code}</div></> : '') },
-                { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
+                { key: 'c', label: 'Khách hàng', className: 'sm-cust', render: (r) => (r.first ? <><b>{r.customer_name}</b><div className="cell-sub">{r.order_code}</div></> : '') },
+                { key: 'p', label: 'Tên hàng', className: 'sm-prod', render: (r) => r.product_name },
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
                 { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
