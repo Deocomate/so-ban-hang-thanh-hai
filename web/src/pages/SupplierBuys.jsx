@@ -165,9 +165,9 @@ function PayStatusCell({ g, auto, canEdit }) {
     save={(next) => run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next })} />;
 }
 
-// Biểu đồ tròn: mặt hàng nào nhập (bán) nhiều nhất trong năm — 8 mặt hàng lớn nhất, còn lại gộp "Các mặt hàng khác"
-const PIE = ['#115462', '#e08a3c', '#4f8f99', '#c0574a', '#8a6fbf', '#7a8a55', '#d4a72c', '#5b8fb9', '#b8c4c6'];
-const TOP = 8;
+// Biểu đồ tròn: mặt hàng nào nhập (bán) nhiều nhất trong năm — 20 mặt hàng lớn nhất, còn lại gộp "Các mặt hàng khác"
+const PIE = ['#115462', '#e08a3c', '#4f8f99', '#c0574a', '#8a6fbf', '#7a8a55', '#d4a72c', '#5b8fb9', '#b5651d', '#2e8b6e', '#a14d7a', '#6d7f99', '#e0a96d', '#3d6b2f', '#d06a8a', '#1f7a9c', '#8c6239', '#9aa83a', '#5c4d8f', '#c98b8b', '#b8c4c6'];
+const TOP = 20;
 function ProductPie({ rows, year }) {
   const total = sum(rows);
   if (!total) return <div className="muted small">Không nhập hàng trong năm {year}</div>;
