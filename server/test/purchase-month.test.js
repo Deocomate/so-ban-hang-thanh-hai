@@ -36,10 +36,24 @@ C('Còn nợ hiện tại của NCC', r.suppliers.filter((s) => s.balance).map((
 const sp = await api.call('rpt_supplier_pays', { book_id: TH, supplier_id: X, year });
 C('Khoản trả tiền tự hiện ở Sổ công nợ của xưởng', sp.pays.map((x) => [x.amount, x.paid]), [[1080000, 1000000]]);
 
+G('Khoản vay của nhà cung cấp');
+const loan = await api.call('create_supplier_loan', { book_id: TH, supplier_id: Y, date: d, amount: 3000000, note: 'Vay xoay vốn' });
+await api.call('save_opening_debt', { book_id: TH, party_type: 'ncc', party_id: X, amount: 700000, debt_date: d, note: 'Tiền vay T1 (sổ tay)' });
+await api.call('save_opening_debt', { book_id: TH, party_type: 'ncc', party_id: X, amount: 100000, debt_date: d, note: 'Quảng cáo' });
+const r2 = await api.call('rpt_purchase_month', { book_id: TH, year });
+C('Khoản vay hiện trong báo cáo (kể cả ghi nợ có chữ vay)', r2.loans.map((x) => [x.supplier_name, x.amount, x.note, x.own]).sort(),
+  [['Đông Ký', 3000000, 'Vay tiền: Vay xoay vốn', true], ['Thanh Hải - Xưởng', 700000, 'Tiền vay T1 (sổ tay)', false]].sort());
+C('Khoản vay cộng vào công nợ NCC', r2.suppliers.find((x) => x.id === Y).balance, 3160000);
+await E('Không vay số tiền 0', () => api.call('create_supplier_loan', { book_id: TH, supplier_id: Y, date: d, amount: 0 }), 'lớn hơn 0');
+await api.call('delete_supplier_loan', { book_id: TH, id: loan.id });
+const r3 = await api.call('rpt_purchase_month', { book_id: TH, year });
+C('Xóa khoản vay: công nợ về như cũ', [r3.loans.length, r3.suppliers.find((x) => x.id === Y).balance], [1, 160000]);
+
 G('Quyền');
 await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { xem_nhap_hang: false, nhap_hang: false } });
 api.as(await api.user('nv@gomsu.vn'));
+await E('Không có quyền thu chi không ghi được khoản vay', () => api.call('create_supplier_loan', { book_id: TH, supplier_id: Y, date: d, amount: 1000 }), 'quyền');
 await E('Không có quyền xem nhập hàng bị chặn', () => api.call('rpt_purchase_month', { book_id: TH, year }), 'quyền');
 
 finish('Báo cáo tháng (mua hàng)');

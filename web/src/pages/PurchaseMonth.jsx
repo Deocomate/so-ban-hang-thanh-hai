@@ -1,6 +1,7 @@
 // Báo cáo → Mua hàng & kho → Báo cáo tháng: hàng nhập của mọi nhà cung cấp theo tháng, cùng kiểu Báo cáo tháng bán hàng (thêm cột NCC),
 // rồi tổng hợp theo từng NCC, trả hàng theo NCC và các khoản trả tiền NCC (ghi thêm được: gom nhiều lần lấy hàng trả một lần).
 // Khoản trả tiền là phiếu chi trả NCC thật → tự hiện ở Sổ công nợ / Thanh Hải Xưởng và trang nhà cung cấp.
+// Khoản vay của NCC: ghi nợ NCC (cộng vào công nợ phải trả), trả lại bằng "Ghi khoản trả tiền".
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useRpcData, useAction } from '../lib/store.jsx';
 import { useFunds } from '../lib/lookups.js';
@@ -48,6 +49,31 @@ function PayForm({ suppliers, month, year, vatDiv, onClose }) {
   );
 }
 
+// Ghi một khoản vay của nhà cung cấp (cộng vào công nợ phải trả NCC)
+function LoanForm({ suppliers, month, year, onClose }) {
+  const { run, busy } = useAction();
+  const t = todayVN();
+  const def = month && `${year}-${pad(month)}` < t.slice(0, 7) ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : t;
+  const [f, setF] = useState({ supplier_id: '', date: def, amount: null, note: '' });
+  const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  const save = async () => {
+    const r = await run('create_supplier_loan', { supplier_id: f.supplier_id, date: f.date, amount: f.amount, note: f.note.trim() || null }, (x) => `Đã ghi khoản vay ${x.code || ''}`);
+    if (r) onClose();
+  };
+  return (
+    <Modal title="Ghi khoản vay của nhà cung cấp" subtitle="Số tiền vay được cộng vào công nợ phải trả nhà cung cấp. Khi trả lại, dùng nút Ghi khoản trả tiền." onClose={onClose}
+      footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} disabled={!f.supplier_id || !(f.amount > 0)} onClick={save}>Lưu</Btn></>}>
+      <div className="grid">
+        <Field label="Nhà cung cấp" required wide><Select value={f.supplier_id} onChange={(v) => set('supplier_id', v)} placeholder="Chọn nhà cung cấp"
+          options={suppliers.map((s) => ({ value: s.id, label: s.name + (s.balance > 0 ? ` — còn nợ ${money(s.balance)}` : '') }))} /></Field>
+        <Field label="Ngày vay"><DateInput value={f.date} onChange={(v) => set('date', v)} max={t} /></Field>
+        <Field label="Số tiền vay" required><NumInput value={f.amount} onChange={(v) => set('amount', v)} /></Field>
+        <Field label="Ghi chú" wide><Input value={f.note} onChange={(v) => set('note', v)} placeholder="vd. Vay xoay vốn, hẹn trả T1…" /></Field>
+      </div>
+    </Modal>
+  );
+}
+
 const Kpi = ({ label, value, sub, hero }) => (
   <div className={`kpi${hero ? ' key' : ''}`}><span className="kpi-label">{label}</span><span className="kpi-value">{money(value)}</span>{sub && <span className="kpi-sub">{sub}</span>}</div>
 );
@@ -60,6 +86,8 @@ export function PurchaseMonthReport() {
   const [year, setYear] = useState(thisYear);
   const [month, setMonth] = useState(Number(today.slice(5, 7))); // 0 = cả năm
   const [paying, setPaying] = useState(false);
+  const [lending, setLending] = useState(false);
+  const { run: act } = useAction();
   const { data: d, error } = useRpcData('rpt_purchase_month', { year });
   const years = useMemo(() => Array.from({ length: 6 }, (_, i) => thisYear - i).map((y) => ({ value: y, label: `Năm ${y}` })), [thisYear]);
   const lines = d?.lines || [];
@@ -68,21 +96,22 @@ export function PurchaseMonthReport() {
   const shipSt = (id) => g(id).ship_paid || g(id).ship_paid_auto;
   const inP = (x) => !month || mOf(x) === month;
   const firsts = (ls) => ls.filter((l, i) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id);
-  const stat = (ls, rets, pays) => {
+  const stat = (ls, rets, pays, lns = []) => {
     const fs = firsts(ls); const ids = fs.map((l) => l.receipt_id);
-    return { goods: sum(ls), ship: ids.reduce((t, id) => t + g(id).ship, 0), ret: sum(rets), paid: sum(pays, 'paid'), rcpts: ids.length,
+    return { goods: sum(ls), ship: ids.reduce((t, id) => t + g(id).ship, 0), ret: sum(rets), paid: sum(pays, 'paid'), loan: sum(lns), rcpts: ids.length,
       sups: new Set(fs.map((l) => l.supplier_id)).size, unpaid: ids.filter((id) => stOf(id) === 'chua').length,
       shipOwe: ids.filter((id) => shipSt(id) === 'chua').reduce((t, id) => t + g(id).ship, 0) };
   };
   const byMonth = useMemo(() => MONTHS.map((m) => {
     const ls = lines.filter((l) => mOf(l) === m);
-    return { key: m, month: m, lines: ls, ...stat(ls, (d?.returns || []).filter((r) => mOf(r) === m), (d?.pays || []).filter((p) => mOf(p) === m)) };
+    return { key: m, month: m, lines: ls, ...stat(ls, (d?.returns || []).filter((r) => mOf(r) === m), (d?.pays || []).filter((p) => mOf(p) === m), (d?.loans || []).filter((x) => mOf(x) === m)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [d]);
   const shown = month ? byMonth[month - 1].lines : lines;
   const rets = (d?.returns || []).filter(inP);
   const pays = (d?.pays || []).filter(inP);
-  const s = month ? byMonth[month - 1] : stat(lines, rets, pays);
+  const loans = (d?.loans || []).filter(inP);
+  const s = month ? byMonth[month - 1] : stat(lines, rets, pays, loans);
   const owe = (d?.suppliers || []).filter((x) => x.balance > 0);
   const tag = month ? `T${month}` : `năm ${year}`;
   const TAG = month ? `T${pad(month)}.${year}` : `NĂM ${year}`;
@@ -93,11 +122,12 @@ export function PurchaseMonthReport() {
   // Tổng hợp theo NCC trong kỳ đang xem
   const bySup = useMemo(() => {
     const m = new Map();
-    const row = (id, name) => m.get(id) || m.set(id, { key: id, id, name, rcpts: 0, goods: 0, ship: 0, ret: 0, paid: 0 }).get(id);
+    const row = (id, name) => m.get(id) || m.set(id, { key: id, id, name, rcpts: 0, goods: 0, ship: 0, ret: 0, paid: 0, loan: 0 }).get(id);
     for (const l of firsts(shown)) { const r = row(l.supplier_id, l.supplier_name); r.rcpts += 1; r.ship += g(l.receipt_id).ship; }
     for (const l of shown) row(l.supplier_id, l.supplier_name).goods += l.amount;
     for (const x of rets) row(x.supplier_id, x.supplier_name).ret += x.amount;
     for (const p of pays) row(p.supplier_id, p.supplier_name).paid += p.paid;
+    for (const x of loans) row(x.supplier_id, x.supplier_name).loan += x.amount;
     const bal = new Map((d?.suppliers || []).map((x) => [x.id, x.balance]));
     return [...m.values()].map((r) => ({ ...r, balance: bal.get(r.id) ?? 0 })).sort((a, b) => b.goods - a.goods);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,16 +144,18 @@ export function PurchaseMonthReport() {
     { key: 'amount', label: 'Thành tiền', width: 14 }, { key: 'g_goods', label: 'Tổng tiền hàng', width: 14 },
     { key: 'receipt_code', label: 'Phiếu nhập' }];
   const doExport = () => exportXlsx(`bao-cao-thang-mua-hang-${year}.xlsx`, [
-    { name: `Tổng hợp ${year}`, rows: byMonth.map((m) => ({ m: `Tháng ${m.month}`, rcpts: m.rcpts, goods: m.goods, ship: m.ship, ret: m.ret, paid: m.paid })),
+    { name: `Tổng hợp ${year}`, rows: byMonth.map((m) => ({ m: `Tháng ${m.month}`, rcpts: m.rcpts, goods: m.goods, ship: m.ship, ret: m.ret, loan: m.loan, paid: m.paid })),
       columns: [{ key: 'm', label: 'Tháng' }, { key: 'rcpts', label: 'Lần nhập' }, { key: 'goods', label: 'Tiền hàng', width: 16 }, { key: 'ship', label: 'Vận chuyển', width: 14 },
-        { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'paid', label: 'Đã trả NCC', width: 16 }] },
+        { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'loan', label: 'Vay NCC', width: 16 }, { key: 'paid', label: 'Đã trả NCC', width: 16 }] },
     ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(ex), { product_name: 'TỔNG CỘNG', amount: m.goods, g_goods: m.goods }], columns: cols })),
     { name: 'Theo NCC', rows: bySup, columns: [{ key: 'name', label: 'Nhà cung cấp', width: 26 }, { key: 'rcpts', label: 'Lần nhập' }, { key: 'goods', label: 'Tiền hàng', width: 16 },
-      { key: 'ship', label: 'Vận chuyển', width: 14 }, { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'paid', label: 'Đã trả', width: 16 }, { key: 'balance', label: 'Còn nợ hiện tại', width: 16 }] },
+      { key: 'ship', label: 'Vận chuyển', width: 14 }, { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'loan', label: 'Vay', width: 16 }, { key: 'paid', label: 'Đã trả', width: 16 }, { key: 'balance', label: 'Còn nợ hiện tại', width: 16 }] },
     { name: 'Trả hàng', rows: d?.returns || [], columns: [{ key: 'supplier_name', label: 'Nhà cung cấp', width: 24 }, { key: 'day', label: 'Ngày', type: 'date' }, { key: 'code', label: 'Phiếu trả' },
       { key: 'product_name', label: 'Tên hàng', width: 44 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 14 }] },
     { name: 'Trả tiền NCC', rows: d?.pays || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'supplier_name', label: 'Nhà cung cấp', width: 24 }, { key: 'fund', label: 'Tài khoản', width: 16 },
       { key: 'amount', label: 'Số tiền chuyển', width: 16 }, { key: 'paid', label: 'Thực trả', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
+    { name: 'Vay NCC', rows: d?.loans || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'supplier_name', label: 'Nhà cung cấp', width: 24 }, { key: 'code', label: 'Mã' },
+      { key: 'amount', label: 'Số tiền vay', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
   ]);
 
   return (
@@ -137,6 +169,7 @@ export function PurchaseMonthReport() {
       </div>
       <ErrorBox error={error} />
       {paying && d && <PayForm suppliers={d.suppliers} month={month} year={year} vatDiv={d.vat_div || 1.08} onClose={() => setPaying(false)} />}
+      {lending && d && <LoanForm suppliers={d.suppliers} month={month} year={year} onClose={() => setLending(false)} />}
       {!d && !error && <Loading />}
       {d && <>
         <div className="seg dbb-months" role="tablist">
@@ -148,7 +181,7 @@ export function PurchaseMonthReport() {
           <div className="kpis kpis-4">
             <Kpi label={`Tiền hàng nhập ${tag}`} value={s.goods} sub={`${fq(s.rcpts)} lần nhập · ${fq(s.sups)} nhà cung cấp`} />
             <Kpi label={`Vận chuyển ${tag}`} value={s.ship} sub={s.shipOwe ? `Chưa trả cước ${money(s.shipOwe)}` : null} />
-            <Kpi label={`Đã trả NCC ${tag}`} value={s.paid} sub={s.ret ? `Trả hàng ${money(s.ret)}` : null} />
+            <Kpi label={`Đã trả NCC ${tag}`} value={s.paid} sub={[s.ret && `Trả hàng ${money(s.ret)}`, s.loan && `Vay ${money(s.loan)}`].filter(Boolean).join(' · ') || null} />
             <Kpi hero label="Còn nợ NCC (hiện tại)" value={sum(owe, 'balance')} sub={`${fq(owe.length)} nhà cung cấp còn nợ`} />
           </div>
         </section>
@@ -183,27 +216,29 @@ export function PurchaseMonthReport() {
                 { key: 'g', label: 'Tiền hàng', align: 'right', render: (r) => (r.goods ? <b>{money(r.goods)}</b> : '—') },
                 { key: 's', label: 'Vận chuyển', align: 'right', render: (r) => (r.ship ? money(r.ship) : '—') },
                 { key: 'r', label: 'Trả hàng', align: 'right', render: (r) => (r.ret ? `−${money(r.ret)}` : '—') },
+                { key: 'l', label: 'Vay NCC', align: 'right', render: (r) => (r.loan ? money(r.loan) : '—') },
                 { key: 'p', label: 'Đã trả NCC', align: 'right', render: (r) => (r.paid ? <span className="good">{money(r.paid)}</span> : '—') },
               ]}
               foot={{ m: <b>Cả năm {year}</b>, n: <b>{fq(sum(byMonth, 'rcpts'))}</b>, g: <b>{money(sum(byMonth, 'goods'))}</b>, s: <b>{money(sum(byMonth, 'ship'))}</b>,
-                r: <b>−{money(sum(byMonth, 'ret'))}</b>, p: <b>{money(sum(byMonth, 'paid'))}</b> }} />
+                r: <b>−{money(sum(byMonth, 'ret'))}</b>, l: <b>{money(sum(byMonth, 'loan'))}</b>, p: <b>{money(sum(byMonth, 'paid'))}</b> }} />
           </Section>
         )}
 
         <section className="dbb-panel">
           <div className="dbb-bar"><span>TỔNG HỢP THEO NHÀ CUNG CẤP {TAG}</span><b>{money(s.goods)}</b></div>
-          <Table dense rowKey="key" rows={bySup} onRow={(r) => open('party-detail', { type: 'ncc', id: r.id })} empty="Không có nhập hàng, trả hàng hay trả tiền trong kỳ này"
+          <Table dense rowKey="key" rows={bySup} onRow={(r) => open('party-detail', { type: 'ncc', id: r.id })} empty="Không có nhập hàng, trả hàng, vay hay trả tiền trong kỳ này"
             columns={[
               { key: 'n', label: 'Nhà cung cấp', render: (r) => <b>{r.name}</b> },
               { key: 'c', label: 'Lần nhập', align: 'right', render: (r) => (r.rcpts ? fq(r.rcpts) : '—') },
               { key: 'g', label: 'Tiền hàng', align: 'right', render: (r) => (r.goods ? <b>{money(r.goods)}</b> : '—') },
               { key: 's', label: 'Tiền VC', align: 'right', render: (r) => (r.ship ? money(r.ship) : '—') },
               { key: 'r', label: 'Trả hàng', align: 'right', render: (r) => (r.ret ? `−${money(r.ret)}` : '—') },
+              { key: 'l', label: 'Vay', align: 'right', render: (r) => (r.loan ? money(r.loan) : '—') },
               { key: 'p', label: 'Đã trả', align: 'right', render: (r) => (r.paid ? <span className="good">{money(r.paid)}</span> : '—') },
               { key: 'b', label: 'Còn nợ hiện tại', align: 'right', render: (r) => (r.balance > 0 ? <b className="bad">{money(r.balance)}</b> : <span className="good">Hết nợ</span>) },
             ]}
             foot={bySup.length ? { n: <b>Tổng</b>, c: <b>{fq(sum(bySup, 'rcpts'))}</b>, g: <b>{money(sum(bySup, 'goods'))}</b>, s: <b>{money(sum(bySup, 'ship'))}</b>,
-              r: <b>−{money(sum(bySup, 'ret'))}</b>, p: <b>{money(sum(bySup, 'paid'))}</b> } : null} />
+              r: <b>−{money(sum(bySup, 'ret'))}</b>, l: <b>{money(sum(bySup, 'loan'))}</b>, p: <b>{money(sum(bySup, 'paid'))}</b> } : null} />
         </section>
 
         <section className="dbb-panel sbuy-extra">
@@ -224,6 +259,26 @@ export function PurchaseMonthReport() {
               { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
             ]}
             foot={retRows.length ? { n: <b>Tổng</b>, a: <b>{money(s.ret)}</b> } : null} />
+        </section>
+
+        <section className="dbb-panel sbuy-extra">
+          <div className="dbb-bar"><span>VAY TIỀN NHÀ CUNG CẤP {TAG}</span>
+            <span className="row gap-s" style={{ alignItems: 'center' }}>
+              {can('thu_chi') && <Btn small icon="plus" onClick={() => setLending(true)}>Ghi khoản vay</Btn>}
+              <b>{money(s.loan)}</b></span></div>
+          <Table dense rowKey="id" rows={loans} onRow={(r) => open('party-detail', { type: 'ncc', id: r.supplier_id })}
+            empty={month ? `Không có khoản vay NCC trong tháng ${month}/${year}` : `Không có khoản vay NCC trong năm ${year}`}
+            columns={[
+              { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.day) },
+              { key: 'n', label: 'Nhà cung cấp', render: (r) => <b>{r.supplier_name}</b> },
+              { key: 'c', label: 'Mã', className: 'nowrap', render: (r) => r.code },
+              { key: 'a', label: 'Số tiền vay', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+              { key: 't', label: 'Ghi chú', render: (r) => r.note || <span className="muted">—</span> },
+              { key: 'x', label: '', render: (r) => (r.own && can('thu_chi') ? <Btn small title="Xóa khoản vay này" onClick={(e) => { e.stopPropagation();
+                if (window.confirm(`Xóa khoản vay ${r.code} (${money(r.amount)}) của ${r.supplier_name}?`)) act('delete_supplier_loan', { id: r.id }, 'Đã xóa khoản vay'); }}>Xóa</Btn> : '') },
+            ]}
+            foot={loans.length ? { d: <b>Tổng</b>, a: <b>{money(s.loan)}</b> } : null} />
+          <div className="muted small sbuy-pay-note">Khoản vay cộng vào công nợ phải trả nhà cung cấp (tự hiện ở Sổ công nợ). Khi trả lại tiền vay, dùng nút <b>Ghi khoản trả tiền</b> bên dưới.</div>
         </section>
 
         <section className="dbb-panel sbuy-pay">

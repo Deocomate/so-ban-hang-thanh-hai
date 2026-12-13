@@ -2,8 +2,10 @@
 // (mỗi lần nhập một nhóm; tình trạng TT; tiền vận chuyển, đơn vị, đã trả cước chưa), kèm trả hàng nhập và các khoản trả tiền NCC.
 // Dữ liệu dùng chung: lần nhập giao thẳng cho khách lấy vận chuyển trên phiếu giao (như Báo cáo tháng bán hàng / Sổ công nợ);
 // khoản trả tiền là phiếu chi trả NCC thật nên tự hiện ở Sổ công nợ và trang từng nhà cung cấp.
-import { allN, oneN, rnd, today } from '../lib/context.js';
-import { requirePerm } from './access.js';
+// Khoản vay của NCC: ghi nợ NCC (bảng opening_debts, mã VAY…) → cộng vào công nợ phải trả, tự hiện ở Sổ công nợ (mục Chi phí khác).
+// Khoản ghi nợ chép từ sổ tay có chữ "vay" trong ghi chú cũng tính là khoản vay.
+import { allN, oneN, one, run, insert, uuid, nowIso, num, rnd, asDate, fail, today, ctx } from '../lib/context.js';
+import { requirePerm, checkDate, nextCode } from './access.js';
 import { shipOfDeliveries, shipCarrierOptions } from './sales-month.js';
 import { supplierEvents } from './receivables.js';
 import { parsePayNote, isCompany, VAT_DIV } from './supplier-pays.js';
@@ -77,6 +79,37 @@ export function rpt_purchase_month(p) {
     return { id: r.id, code: r.code, day: r.day, supplier_id: r.supplier_id, supplier_name: r.supplier_name, fund: r.fund, note: text || null,
       paid: sign * r.amount, amount: sign * (gross ?? (isCompany(r.fund) ? rnd(r.amount * VAT_DIV) : r.amount)), refund: sign < 0 };
   });
+  const loans = allN(`select o.id, o.code, o.debt_date as day, o.amount, o.note, s.id as supplier_id, s.name as supplier_name
+    from opening_debts o join suppliers s on s.id = o.party_id
+    where o.book_id = @b and o.party_type = 'ncc' and o.amount > 0 and o.debt_date between @d1 and @d2
+      and (o.code like 'VAY%' or lower(coalesce(o.note, '')) like '%vay%')
+    order by o.debt_date, o.created_at`, o).map((x) => ({ ...x, amount: rnd(x.amount), own: x.code.startsWith('VAY') }));
   const suppliers = allN(`select id, name, balance from v_suppliers where book_id = @b and (active or balance <> 0) order by name`, o);
-  return { year, lines, groups, returns, pays, suppliers, carrier_options: shipCarrierOptions(b), vat_div: VAT_DIV };
+  return { year, lines, groups, returns, pays, loans, suppliers, carrier_options: shipCarrierOptions(b), vat_div: VAT_DIV };
+}
+
+// Ghi một khoản vay của nhà cung cấp: tăng công nợ phải trả NCC (trả lại bằng "Ghi khoản trả tiền" như trả tiền hàng)
+export function create_supplier_loan(p) {
+  const b = p.book_id;
+  requirePerm(b, 'thu_chi');
+  if (!one(`select 1 from suppliers where id = ? and book_id = ?`, p.supplier_id, b)) fail('Chưa chọn nhà cung cấp');
+  const amount = rnd(num(p.amount));
+  if (!amount || amount <= 0) fail('Số tiền vay phải lớn hơn 0');
+  const d = asDate(p.date) || today();
+  checkDate(b, d);
+  const id = uuid(); const code = nextCode(b, 'VAY');
+  const note = String(p.note || '').trim();
+  insert('opening_debts', { id, book_id: b, code, party_type: 'ncc', party_id: p.supplier_id, amount, debt_date: d, due_date: null,
+    note: note ? `Vay tiền: ${note}` : 'Vay tiền', created_by: ctx.uid, created_at: nowIso() });
+  return { id, code };
+}
+
+export function delete_supplier_loan(p) {
+  const x = one(`select * from opening_debts where id = ?`, p.id);
+  if (!x || !x.code.startsWith('VAY')) fail('Không tìm thấy khoản vay');
+  requirePerm(x.book_id, 'thu_chi');
+  checkDate(x.book_id, x.debt_date);
+  if (one(`select 1 from v_alloc_signed where doc_id = ?`, x.id)) fail('Khoản vay đã có phiếu trả gắn vào — hãy hủy phiếu đó trước');
+  run(`delete from opening_debts where id = ?`, x.id);
+  return { ok: true };
 }
