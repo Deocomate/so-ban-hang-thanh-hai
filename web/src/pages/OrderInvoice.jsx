@@ -229,8 +229,11 @@ export function PurchaseFromInvoice({ orderId, deliveryId, code, date, live }) {
       {made.length ? 'Phiếu nhập NCC khác' : 'Lập phiếu nhập hàng'}</Btn>}
     {pick && rows && <Modal title={`Lập phiếu nhập hàng cho hóa đơn ${code}`} size="sm" onClose={() => setPick(false)}
       footer={<><Btn onClick={() => setPick(false)}>Bỏ qua</Btn><Btn kind="primary" busy={busy} onClick={go}>Tiếp tục</Btn></>}>
-      <Field label="Nhà cung cấp"><Select value={sup} onChange={setSup} placeholder="Chọn nhà cung cấp" aria-label="Nhà cung cấp"
-        options={(suppliers.data || []).map((x) => ({ value: x.id, label: `${x.name}${x.code ? ` (${x.code})` : ''}` }))} /></Field>
+      <Field label="Nhà cung cấp"><div className="row gap-s">
+        <div className="grow"><Select value={sup} onChange={setSup} placeholder="Chọn nhà cung cấp" aria-label="Nhà cung cấp"
+          options={(suppliers.data || []).map((x) => ({ value: x.id, label: `${x.name}${x.code ? ` (${x.code})` : ''}` }))} /></div>
+        <Btn small icon="plus" title="Thêm nhà cung cấp mới" aria-label="Thêm nhà cung cấp mới" onClick={() => open('party', { type: 'ncc', onSaved: (r) => setSup(r.id) })} />
+      </div></Field>
       <Field label="Hàng lấy từ nhà cung cấp này">
         <div style={{ display: 'grid', gap: 4 }}>
           {rows.map((r, i) => <Check key={r.product_id} checked={r.on} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, on: v } : x)))}>
