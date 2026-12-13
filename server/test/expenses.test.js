@@ -76,4 +76,21 @@ await E('Nhân viên không có quyền xem giá vốn không xem báo cáo chi 
 C('Nhân viên có quyền chi phí vẫn ghi được chi phí theo nhóm', (await exp({ date: TODAY, category: 'Văn phòng phẩm', amount: 50000 })).expense_group, 'Quản lý & khác');
 api.as(owner);
 
+G('4. Dự kiến chi phí theo nhóm từng tháng');
+const bud = (p) => api.call('save_expense_budget', { book_id: TH, month: '2026-12', ...p });
+const budNow = async () => (await api.call('bootstrap')).find((b) => b.id === TH).settings.expense_budgets;
+await bud({ group: 'Mặt bằng', amount: 10000000 });
+await bud({ group: 'Nhân sự', amount: '23000000' });
+C('Lưu dự kiến 2 nhóm của tháng 12/2026', (await budNow())['2026-12'], { 'Mặt bằng': 10000000, 'Nhân sự': 23000000 });
+await bud({ group: 'Mặt bằng', amount: null });
+C('Để trống = xóa dự kiến nhóm đó', (await budNow())['2026-12'], { 'Nhân sự': 23000000 });
+await bud({ group: 'Nhân sự', amount: '' });
+C('Xóa hết nhóm thì bỏ luôn tháng', (await budNow())['2026-12'], undefined);
+await E('Tháng sai bị chặn', () => bud({ month: '2026-13', group: 'Nhân sự', amount: 1 }), 'Tháng');
+await E('Số âm bị chặn', () => bud({ group: 'Nhân sự', amount: -5 }), 'dự kiến');
+api.as(staff);
+await bud({ group: 'Marketing', amount: 5000000 });
+api.as(owner);
+C('Nhân viên có quyền chi phí nhập được dự kiến', (await budNow())['2026-12'], { Marketing: 5000000 });
+
 finish('Chi phí phân nhóm + phân bổ dần');

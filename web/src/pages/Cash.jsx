@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
-import { money, dmy, dmyhm, todayVN, match, short } from '../lib/format.js';
+import { money, dmy, dmyhm, todayVN, match, short, monthEnd } from '../lib/format.js';
 import { useCustomers, useSuppliers, useFunds, isCashFund } from '../lib/lookups.js';
 import { exportXlsx } from '../lib/excel.js';
 import { useTimeFilter, TimeFilter, dateFilters, CheckList } from '../components/DocFilters.jsx';
@@ -8,7 +8,7 @@ import { cats, groupOf, GROUP_HINT, GROUP_COLORS } from '../lib/expenseCats.js';
 import { BrandSplit, SplitMini } from '../components/BrandSplit.jsx';
 import { RecurringPanel } from './RecurringExpenses.jsx';
 import {
-  Btn, Icon, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, usePageTab, Search, Loading, ErrorBox, Note, Table, Modal, ConfirmBtn, Picker, KV, Section, ListPage, FilterBox, RadioList,
+  Btn, Icon, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, usePageTab, Search, Loading, ErrorBox, Note, Table, Modal, ConfirmBtn, Picker, KV, Section, ListPage, FilterBox, RadioList, MonthInput,
 } from '../components/ui.jsx';
 
 export const PAY_KINDS = [
@@ -414,60 +414,212 @@ export function ServicePurchasesPage() {
   );
 }
 
+// Chi phí vận hành: Theo tháng (dự kiến · thực chi từng nhóm) · Theo năm (biểu đồ + bảng 12 tháng) · Danh sách chi phí · Chi phí định kỳ.
+// Thực chi = phần sổ này chịu (pl_amount) của các khoản ghi đến "Tính đến ngày", theo ngày phát sinh. Dự kiến lưu ở settings.expense_budgets.
+const EXP_VIEWS = [{ value: 'thang', label: 'Theo tháng' }, { value: 'nam', label: 'Theo năm' }, { value: 'list', label: 'Danh sách chi phí' }, { value: 'dinh-ky', label: 'Chi phí định kỳ' }];
+const OTHER_GRP = 'Quản lý & khác';
+const grpOf = (e) => e.expense_group || OTHER_GRP;
+const mmyy = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+
 export function ExpensesPage(nav) {
   const { open, can, settings } = useApp();
-  const [tab, setTab] = usePageTab(nav, 'list', ['list', 'dinh-ky']);
+  const [tab, setTab] = usePageTab(nav, 'thang', EXP_VIEWS.map((v) => v.value));
+  const today = todayVN();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [asof, setAsof] = useState(today);
+  const [budgetOf, setBudgetOf] = useState(null);
   const time = useTimeFilter('month');
-  const [grp, setGrp] = useState(''); const [search, setSearch] = useState('');
+  const [grp, setGrp] = useState('');
+  const year = month.slice(0, 4);
+  const yq = useQ('expenses', [['exp_date', 'gte', `${year}-01-01`], ['exp_date', 'lte', `${year}-12-31`]], 'exp_date desc', 20000, tab === 'thang' || tab === 'nam');
+  const groups = useMemo(() => {
+    const names = cats(settings).map((g) => g.group);
+    for (const e of yq.data || []) if (!names.includes(grpOf(e))) names.push(grpOf(e));
+    return names;
+  }, [settings, yq.data]);
+  // Thực chi theo tháng → nhóm, chỉ các khoản đến mốc xem
+  const actual = useMemo(() => {
+    const out = {};
+    for (const e of yq.data || []) {
+      if (e.voided || e.exp_date > asof) continue;
+      const m = e.exp_date.slice(0, 7); const g = grpOf(e);
+      out[m] = out[m] || {}; out[m][g] = (out[m][g] || 0) + (e.pl_amount ?? e.amount);
+    }
+    return out;
+  }, [yq.data, asof]);
+  const budgets = settings.expense_budgets || {};
+  // Bấm vào số thực chi → mở danh sách các khoản của tháng (đến mốc xem), lọc theo nhóm
+  const showList = (m, g = '') => {
+    const end = monthEnd(m + '-01');
+    time.setTime({ mode: 'custom', preset: time.time.preset, from: m + '-01', to: end > asof ? asof : end });
+    setGrp(g); setTab('list');
+  };
+  const pickMonth = (m) => { setMonth(m); if (asof.slice(0, 7) !== m) setAsof(m < today.slice(0, 7) ? monthEnd(m + '-01') : today); };
+  const viewBox = <FilterBox title="Xem"><RadioList value={tab} onChange={setTab} options={EXP_VIEWS} /></FilterBox>;
+  return (
+    <ListPage title="Chi phí vận hành" sub="Ngân sách dự kiến và các khoản đã chi"
+      filters={<>
+        {viewBox}
+        {(tab === 'thang' || tab === 'nam') && <>
+          <FilterBox title="Tháng theo dõi"><MonthInput value={month} onChange={(v) => v && pickMonth(v.slice(0, 7))} /></FilterBox>
+          <FilterBox title="Tính đến ngày">
+            <DateInput value={asof} onChange={(v) => v && setAsof(v)} />
+            {(asof !== today || month !== today.slice(0, 7)) && <button type="button" className="link-btn small" onClick={() => { setMonth(today.slice(0, 7)); setAsof(today); }}>Về hôm nay</button>}
+          </FilterBox>
+        </>}
+        {tab === 'list' && <TimeFilter filter={time} />}
+        {tab === 'dinh-ky' && <div className="muted small">Các khoản chi lặp lại hằng tháng: thuê nhà, phần mềm AI, internet, lương… Kéo thẻ trên lịch để đổi ngày ghi.</div>}
+      </>}
+      actions={tab === 'list' ? null : <>
+        {can('chi_phi') && (tab === 'dinh-ky' ? <Btn kind="primary" icon="plus" onClick={() => open('recurring', {})}>Khoản định kỳ mới</Btn>
+          : <Btn kind="primary" icon="plus" onClick={() => open('expense', {})}>Ghi chi phí</Btn>)}
+      </>}>
+      {tab === 'thang' && <ExpMonthView month={month} asof={asof} groups={groups} actual={actual[month] || {}} budget={budgets[month] || {}} loading={!yq.data} error={yq.error}
+        canEdit={can('chi_phi')} onBudget={setBudgetOf} onList={(g) => showList(month, g)} />}
+      {tab === 'nam' && <ExpYearView month={month} asof={asof} groups={groups} actual={actual} budgets={budgets} loading={!yq.data} error={yq.error}
+        onMonth={pickMonth} onList={showList} onBudget={can('chi_phi') ? (m, g) => { pickMonth(m); setTab('thang'); setBudgetOf(g); } : null} />}
+      {tab === 'list' && <ExpenseList time={time} grp={grp} setGrp={setGrp} />}
+      {tab === 'dinh-ky' && <RecurringPanel />}
+      {budgetOf && <BudgetModal month={month} group={budgetOf} value={budgets[month]?.[budgetOf]} onClose={() => setBudgetOf(null)} />}
+    </ListPage>
+  );
+}
+
+function ExpMonthView({ month, asof, groups, actual, budget, loading, error, canEdit, onBudget, onList }) {
+  const sumOf = (o) => Object.values(o).reduce((s, v) => s + (Number(v) || 0), 0);
+  const plan = sumOf(budget); const cash = sumOf(actual);
+  const shown = groups;
+  return <>
+    <div className="ex-cards">
+      <div className="ex-card"><span>Dự kiến tháng {mmyy(month)}</span><b>{money(plan)} đ</b><small>Ngân sách theo nhóm chi phí</small></div>
+      <div className="ex-card hi"><span>Thực chi đến {dmy(asof < monthEnd(month + '-01') ? asof : monthEnd(month + '-01'))}</span><b>{loading ? '…' : `${money(cash)} đ`}</b>
+        <small>{plan ? (cash > plan ? `Vượt dự kiến ${money(cash - plan)} đ` : `Còn ${money(plan - cash)} đ so với dự kiến`) : 'Theo ngày ghi chi phí'}</small></div>
+    </div>
+    <ErrorBox error={error} />
+    <div className="ex-panel">
+      <div className="ex-panel-head"><div><h2>Chi phí theo nhóm</h2><div className="muted small">Tháng {mmyy(month)}{canEdit ? ' · Bấm vào ô Dự kiến để nhập hoặc sửa ngân sách' : ''} · Bấm số thực chi để xem từng khoản</div></div></div>
+      <div className="ex-scroll"><table className="ex-table">
+        <thead><tr><th>Nhóm chi phí</th><th className="r">Dự kiến</th><th className="r">Thực chi</th></tr></thead>
+        <tbody>{shown.map((g) => {
+          const b = budget[g]; const a = actual[g] || 0; const over = b != null && a > b;
+          return <tr key={g}><th scope="row">{g}</th>
+            <td className="r">{canEdit ? <button type="button" className={`ex-link${b == null ? ' ph' : ''}`} onClick={() => onBudget(g)}>{b == null ? 'Nhập dự kiến' : `${money(b)} đ`}</button>
+              : b == null ? <span className="muted">—</span> : `${money(b)} đ`}</td>
+            <td className="r"><button type="button" className={`ex-link strong${over ? ' bad' : ''}`} title={over ? `Vượt dự kiến ${money(a - b)} đ` : undefined} onClick={() => onList(g)}>{loading ? '…' : `${money(a)} đ`}</button></td></tr>;
+        })}</tbody>
+        <tfoot><tr><th scope="row">Tổng chi phí vận hành</th><td className="r">{money(plan)} đ</td><td className="r">{loading ? '…' : `${money(cash)} đ`}</td></tr></tfoot>
+      </table></div>
+    </div>
+    <div className="muted small">Thực chi là các khoản đã ghi trong tháng đến ngày đang xem (theo ngày phát sinh, đã trả hay chưa trả); khoản chia cho nhiều thương hiệu chỉ tính phần của sổ này.</div>
+  </>;
+}
+
+function ExpYearView({ month, asof, groups, actual, budgets, loading, error, onMonth, onList, onBudget }) {
+  const [mode, setMode] = useState('cash');
+  const year = month.slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const cash = mode === 'cash';
+  const future = (m) => cash && m > asof.slice(0, 7);
+  const cell = (m, g) => Number((cash ? actual[m] : budgets[m])?.[g]) || 0;
+  const colTotal = (m) => groups.reduce((s, g) => s + cell(m, g), 0);
+  const values = months.map(colTotal);
+  const total = values.reduce((s, v) => s + v, 0);
+  const max = Math.max(...values, 1);
+  const click = (m, g = '') => (cash ? onList(m, g) : onBudget ? onBudget(m, g || groups[0]) : onMonth(m));
+  return <>
+    <ErrorBox error={error} />
+    <div className="ex-panel">
+      <div className="ex-panel-head">
+        <div><h2>{cash ? 'Thực chi' : 'Dự kiến'} năm {year}</h2><div className="muted small">{cash ? `Tổng đến ${dmy(asof)}` : 'Tổng dự kiến cả năm'} · <b className="ink">{loading && cash ? '…' : `${money(total)} đ`}</b></div></div>
+        <div className="seg" role="radiogroup">{[['budget', 'Dự kiến'], ['cash', 'Thực chi']].map(([v, l]) =>
+          <button key={v} type="button" role="radio" aria-checked={mode === v} className={`seg-btn${mode === v ? ' on' : ''}`} onClick={() => setMode(v)}>{l}</button>)}</div>
+      </div>
+      <div className="ex-chart">{months.map((m, i) => (
+        <button key={m} type="button" className={`ex-bar${m === month ? ' on' : ''}`} disabled={future(m)} title={`Tháng ${i + 1}: ${money(values[i])} đ`} onClick={() => (cash ? onList(m) : onMonth(m))}>
+          <span className="ex-bar-val">{values[i] ? short(values[i]) : ''}</span>
+          <span className="ex-bar-track"><span className="ex-bar-fill" style={{ height: `${Math.round((values[i] / max) * 100)}%` }} /></span>T{i + 1}
+        </button>))}</div>
+    </div>
+    <div className="ex-panel">
+      <div className="ex-panel-head"><div><h2>Chi tiết theo tháng</h2><div className="muted small">Đơn vị: đồng · Bấm vào một ô để xem {cash ? 'từng khoản chi' : 'hoặc sửa dự kiến'}</div></div></div>
+      <div className="ex-scroll"><table className="ex-table ex-year">
+        <thead><tr><th>Nhóm chi phí</th>{months.map((m, i) => <th key={m} className={`r${m === month ? ' on' : ''}`}>T{i + 1}</th>)}<th className="r">Tổng năm</th></tr></thead>
+        <tbody>{groups.map((g) => {
+          const vals = months.map((m) => cell(m, g));
+          return <tr key={g}><th scope="row">{g}</th>
+            {months.map((m, i) => <td key={m} className="r">{future(m) ? <span className="muted">—</span>
+              : <button type="button" className={`ex-link${vals[i] ? '' : ' zero'}`} onClick={() => click(m, g)}>{money(vals[i])}</button>}</td>)}
+            <td className="r"><b>{money(vals.reduce((s, v) => s + v, 0))}</b></td></tr>;
+        })}</tbody>
+        <tfoot><tr><th scope="row">Tổng</th>{months.map((m, i) => <td key={m} className="r">{future(m) ? '—' : money(values[i])}</td>)}<td className="r">{money(total)}</td></tr></tfoot>
+      </table></div>
+    </div>
+  </>;
+}
+
+function BudgetModal({ month, group, value, onClose }) {
+  const { loadBooks } = useApp();
+  const { run, busy } = useAction();
+  const [amt, setAmt] = useState(value ?? null);
+  const save = async (amount) => {
+    const r = await run('save_expense_budget', { month, group, amount }, amount == null ? `Đã xóa dự kiến ${group}` : `Đã lưu dự kiến ${group} tháng ${mmyy(month)}`);
+    if (r) { await loadBooks(); onClose(); }
+  };
+  return (
+    <Modal title={`Dự kiến · ${group}`} subtitle={`Tháng ${mmyy(month)}`} onClose={onClose}
+      footer={<>{value != null && <Btn busy={busy} onClick={() => save(null)}>Xóa dự kiến</Btn>}<span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
+        <Btn kind="primary" busy={busy} onClick={() => save(amt)}>Lưu dự kiến</Btn></>}>
+      <Field label="Số tiền dự kiến" hint="Để trống nếu chưa lập dự kiến cho nhóm này"><NumInput value={amt} onChange={setAmt} autoFocus /></Field>
+    </Modal>
+  );
+}
+
+// Danh sách các khoản chi (giữ như trang cũ): thẻ nhóm + bảng, lọc thời gian ở cột trái
+function ExpenseList({ time, grp, setGrp }) {
+  const { open, can, settings } = useApp();
+  const [search, setSearch] = useState('');
   const q = useQ('expenses', dateFilters('exp_date', time), 'exp_date desc', 20000);
   const { run, busy } = useAction();
   const tree = cats(settings);
   const live = (q.data || []).filter((e) => !e.voided);
-  const byGrp = {}; for (const e of live) { const g = e.expense_group || 'Quản lý & khác'; byGrp[g] = (byGrp[g] || 0) + e.pl_amount; }
+  const byGrp = {}; for (const e of live) { const g = grpOf(e); byGrp[g] = (byGrp[g] || 0) + e.pl_amount; }
   const order = [...tree.map((g) => g.group), ...Object.keys(byGrp).filter((g) => !tree.some((t) => t.group === g))];
-  const rows = live.filter((e) => (!grp || (e.expense_group || 'Quản lý & khác') === grp) && match(`${e.code} ${e.category} ${e.description || ''} ${e.supplier_name || ''}`, search));
+  const rows = live.filter((e) => (!grp || grpOf(e) === grp) && match(`${e.code} ${e.category} ${e.description || ''} ${e.supplier_name || ''}`, search));
   const total = rows.reduce((s, e) => s + e.amount, 0);
   const all = live.reduce((s, e) => s + e.pl_amount, 0);
-  return (
-    <ListPage title="Chi phí vận hành"
-      filters={tab === 'list' ? <TimeFilter filter={time} /> : <div className="muted small">Các khoản chi lặp lại hằng tháng: thuê nhà, phần mềm AI, internet, lương… Kéo thẻ trên lịch để đổi ngày ghi.</div>}
-      search={tab === 'list' ? <Search value={search} onChange={setSearch} placeholder="Tìm khoản mục, diễn giải…" /> : <span className="grow" />}
-      actions={<>
+  return <>
+    <div className="lp-bar"><Search value={search} onChange={setSearch} placeholder="Tìm khoản mục, diễn giải…" />
+      <div className="lp-actions">
         <Btn icon="dl" onClick={() => exportXlsx('chi-phi.xlsx', [{ name: 'Chi phí', rows, columns: [{ key: 'code', label: 'Mã' }, { key: 'exp_date', label: 'Ngày', type: 'date' }, { key: 'expense_group', label: 'Nhóm' },
           { key: 'category', label: 'Khoản mục' }, { key: 'description', label: 'Diễn giải' }, { key: 'amount', label: 'Số tiền' }, { key: 'alloc_months', label: 'Phân bổ (tháng)' },
           { key: 'paid', label: 'Đã trả' }, { key: 'unpaid', label: 'Chưa trả' }, { key: 'supplier_name', label: 'Nợ NCC' }] }])}>Xuất Excel</Btn>
-        {can('chi_phi') && (tab === 'list' ? <Btn kind="primary" icon="plus" onClick={() => open('expense', {})}>Ghi chi phí</Btn>
-          : <Btn kind="primary" icon="plus" onClick={() => open('recurring', {})}>Khoản định kỳ mới</Btn>)}
-      </>}>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'list', label: 'Khoản chi' }, { value: 'dinh-ky', label: 'Định kỳ hằng tháng' }]} />
-      {tab === 'dinh-ky' ? <RecurringPanel /> : <>
-      <div className="exp-groups">
-        <button className={`exp-card${!grp ? ' on' : ''}`} onClick={() => setGrp('')}><span>Tất cả</span><b>{short(all)}</b><i style={{ width: '100%' }} /></button>
-        {order.map((g, idx) => (
-          <button key={g} className={`exp-card${grp === g ? ' on' : ''}`} onClick={() => setGrp(grp === g ? '' : g)}>
-            <span>{g}</span><b>{byGrp[g] ? short(byGrp[g]) : '—'}</b>
-            <i style={{ width: `${all ? Math.max(2, ((byGrp[g] || 0) / all) * 100) : 0}%`, background: GROUP_COLORS[idx % GROUP_COLORS.length] }} />
-          </button>))}
-      </div>
-      <div className="muted small">Số trên thẻ là tiền các khoản ghi trong kỳ (theo ngày phát sinh); khoản chia cho nhiều thương hiệu chỉ tính phần của sổ này. Số tính vào lãi lỗ từng tháng (đã chia phân bổ) xem ở Báo cáo → Chi phí.</div>
-      <ErrorBox error={q.error} />
-      <Table rows={q.data ? rows : null} foot={{ a: money(total) }} empty="Chưa có chi phí trong kỳ" columns={[
-        { key: 'c', label: 'Mã', render: (e) => <><div className="cell-main">{e.code}</div><div className="cell-sub">{dmy(e.exp_date)}</div></> },
-        { key: 'g', label: 'Nhóm · khoản mục', render: (e) => <><div className="cell-main">{e.category}</div><div className="cell-sub">{e.expense_group}</div></> },
-        { key: 'd', label: 'Diễn giải', render: (e) => <>{e.description}{e.alloc_months > 1 && <div><Pill tone="info">Phân bổ {e.alloc_months} tháng · đến {e.alloc_end ? `${e.alloc_end.slice(5, 7)}/${e.alloc_end.slice(0, 4)}` : ''}</Pill></div>}
-          {(e.split?.length > 0 || e.recur_id) && <div className="row gap-s">{e.recur_id && <Pill tone="info">Định kỳ</Pill>}
-            {e.split?.length > 0 && <><Pill tone="info">Chia {e.split.length} thương hiệu</Pill><SplitMini split={e.split} /></>}</div>}
-          {e.split_of && <div className="cell-sub">Phần chia từ {e.split_of_book_name || e.split_of_book} · {e.split_of_code}</div>}
-          {e.settled_payment_code && <div className="cell-sub">trừ vào phiếu thu {e.settled_payment_code}</div>}{e.supplier_name && <div className="cell-sub">nợ {e.supplier_name}</div>}</> },
-        { key: 's', label: 'Trạng thái', render: (e) => (e.split_of ? <Pill tone="info">{e.split_of_book} trả tiền</Pill> : e.unpaid > 0 ? <Pill tone="warn">Chưa trả {money(e.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
-        { key: 'a', label: 'Số tiền', align: 'right', render: (e) => <>{money(e.amount)}{e.pl_amount !== e.amount && <div className="cell-sub">sổ này chịu {money(e.pl_amount)}</div>}{e.alloc_months > 1 && <div className="cell-sub">≈ {money(Math.round(e.amount / e.alloc_months))}/tháng</div>}</> },
-        { key: 'x', label: '', render: (e) => !e.voided && <div className="row gap-s" onClick={(ev) => ev.stopPropagation()}>
-          {e.unpaid > 0 && can('thu_chi') && <Btn small onClick={() => open('payment', { kind: e.supplier_id ? 'tra_ncc' : 'chi_phi', party_id: e.supplier_id, alloc: { doc_type: 'chi_phi', doc_id: e.id, code: e.code, amount: e.unpaid } })}>Trả</Btn>}
-          {e.paid === 0 && !e.settled_payment_id && can('chi_phi') && <Btn small onClick={() => open('expense', { id: e.id })}>Sửa</Btn>}
-          {can('owner') && e.paid === 0 && !e.settled_payment_id && <ConfirmBtn small busy={busy} confirmText="Hủy khoản này?" onConfirm={() => run('void_expense', { id: e.id }, 'Đã hủy chi phí')}>Hủy</ConfirmBtn>}
-        </div> },
-      ]} />
-      </>}
-    </ListPage>
-  );
+        {can('chi_phi') && <Btn kind="primary" icon="plus" onClick={() => open('expense', {})}>Ghi chi phí</Btn>}
+      </div></div>
+    <div className="exp-groups">
+      <button className={`exp-card${!grp ? ' on' : ''}`} onClick={() => setGrp('')}><span>Tất cả</span><b>{short(all)}</b><i style={{ width: '100%' }} /></button>
+      {order.map((g, idx) => (
+        <button key={g} className={`exp-card${grp === g ? ' on' : ''}`} onClick={() => setGrp(grp === g ? '' : g)}>
+          <span>{g}</span><b>{byGrp[g] ? short(byGrp[g]) : '—'}</b>
+          <i style={{ width: `${all ? Math.max(2, ((byGrp[g] || 0) / all) * 100) : 0}%`, background: GROUP_COLORS[idx % GROUP_COLORS.length] }} />
+        </button>))}
+    </div>
+    <div className="muted small">Số trên thẻ là tiền các khoản ghi trong kỳ (theo ngày phát sinh); khoản chia cho nhiều thương hiệu chỉ tính phần của sổ này. Số tính vào lãi lỗ từng tháng (đã chia phân bổ) xem ở Báo cáo → Chi phí.</div>
+    <ErrorBox error={q.error} />
+    <Table rows={q.data ? rows : null} foot={{ a: money(total) }} empty="Chưa có chi phí trong kỳ" columns={[
+      { key: 'c', label: 'Mã', render: (e) => <><div className="cell-main">{e.code}</div><div className="cell-sub">{dmy(e.exp_date)}</div></> },
+      { key: 'g', label: 'Nhóm · khoản mục', render: (e) => <><div className="cell-main">{e.category}</div><div className="cell-sub">{e.expense_group}</div></> },
+      { key: 'd', label: 'Diễn giải', render: (e) => <>{e.description}{e.alloc_months > 1 && <div><Pill tone="info">Phân bổ {e.alloc_months} tháng · đến {e.alloc_end ? `${e.alloc_end.slice(5, 7)}/${e.alloc_end.slice(0, 4)}` : ''}</Pill></div>}
+        {(e.split?.length > 0 || e.recur_id) && <div className="row gap-s">{e.recur_id && <Pill tone="info">Định kỳ</Pill>}
+          {e.split?.length > 0 && <><Pill tone="info">Chia {e.split.length} thương hiệu</Pill><SplitMini split={e.split} /></>}</div>}
+        {e.split_of && <div className="cell-sub">Phần chia từ {e.split_of_book_name || e.split_of_book} · {e.split_of_code}</div>}
+        {e.settled_payment_code && <div className="cell-sub">trừ vào phiếu thu {e.settled_payment_code}</div>}{e.supplier_name && <div className="cell-sub">nợ {e.supplier_name}</div>}</> },
+      { key: 's', label: 'Trạng thái', render: (e) => (e.split_of ? <Pill tone="info">{e.split_of_book} trả tiền</Pill> : e.unpaid > 0 ? <Pill tone="warn">Chưa trả {money(e.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
+      { key: 'a', label: 'Số tiền', align: 'right', render: (e) => <>{money(e.amount)}{e.pl_amount !== e.amount && <div className="cell-sub">sổ này chịu {money(e.pl_amount)}</div>}{e.alloc_months > 1 && <div className="cell-sub">≈ {money(Math.round(e.amount / e.alloc_months))}/tháng</div>}</> },
+      { key: 'x', label: '', render: (e) => !e.voided && <div className="row gap-s" onClick={(ev) => ev.stopPropagation()}>
+        {e.unpaid > 0 && can('thu_chi') && <Btn small onClick={() => open('payment', { kind: e.supplier_id ? 'tra_ncc' : 'chi_phi', party_id: e.supplier_id, alloc: { doc_type: 'chi_phi', doc_id: e.id, code: e.code, amount: e.unpaid } })}>Trả</Btn>}
+        {e.paid === 0 && !e.settled_payment_id && can('chi_phi') && <Btn small onClick={() => open('expense', { id: e.id })}>Sửa</Btn>}
+        {can('owner') && e.paid === 0 && !e.settled_payment_id && <ConfirmBtn small busy={busy} confirmText="Hủy khoản này?" onConfirm={() => run('void_expense', { id: e.id }, 'Đã hủy chi phí')}>Hủy</ConfirmBtn>}
+      </div> },
+    ]} />
+  </>;
 }

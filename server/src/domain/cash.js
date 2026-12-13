@@ -342,6 +342,26 @@ export function writeExpense(b, p) {
   }
 }
 
+// Dự kiến (ngân sách) chi phí theo nhóm từng tháng: settings.expense_budgets = { 'YYYY-MM': { <nhóm>: số tiền } }
+// p = { book_id, month: 'YYYY-MM', group, amount } — amount trống = xóa dự kiến của nhóm đó
+export function save_expense_budget(p) {
+  const b = p.book_id;
+  requirePerm(b, 'chi_phi');
+  const month = String(p.month ?? '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail('Tháng không hợp lệ');
+  const group = trimNz(p.group);
+  if (!group || group.length > 80) fail('Chọn nhóm chi phí');
+  const amt = p.amount === null || p.amount === undefined || p.amount === '' ? null : rnd(num(p.amount));
+  if (amt !== null && !(amt >= 0 && amt <= 1e13)) fail('Số tiền dự kiến không hợp lệ');
+  const cur = bookSettings(b);
+  const all = cur.expense_budgets && typeof cur.expense_budgets === 'object' ? { ...cur.expense_budgets } : {};
+  const m = { ...(all[month] || {}) };
+  if (amt === null) delete m[group]; else m[group] = amt;
+  if (Object.keys(m).length) all[month] = m; else delete all[month];
+  run(`update books set settings = ? where id = ?`, { ...cur, expense_budgets: all }, b);
+  return { month, budget: m };
+}
+
 export function void_expense(p) {
   const e = one(`select * from expenses where id = ?`, p.id);
   if (!e) fail('Không tìm thấy chi phí');
