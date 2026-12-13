@@ -53,7 +53,7 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
   ]];
   if (month) {
     const m = dr[month - 1];
-    kpis.push([kpi('Nợ đầu tháng', m.opening), kpi('+ Phát sinh', m.charge), kpi('− Đã trả', m.paid), { ...kpi('= Nợ cuối tháng', m.closing), fillColor: '#f6d7b8' }]);
+    kpis.push([kpi('Hàng nhập − Trả hàng', m.buy - m.ret), kpi('+ Chi phí khác', m.cost), kpi('− Đã trả', m.paid), { ...kpi('= Nợ cuối tháng', m.end), fillColor: '#f6d7b8' }]);
   }
   content.push({ table: { widths: ['*', '*', '*', '*'], body: kpis }, layout: { hLineWidth: () => 3, vLineWidth: () => 3, hLineColor: () => '#ffffff', vLineColor: () => '#ffffff', paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 } });
 
@@ -85,7 +85,7 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
       ...(hasCost ? [{ h: 'Chi phí khác', w: 75, v: (x) => num(x.cost ? money(x.cost) : '—'), f: num(money(sum(dr, 'cost'))) }] : []),
       { h: 'Đã trả trong tháng', w: 90, v: (x) => num(x.paid ? money(x.paid) : '—'), f: num(money(sum(dr, 'paid'))) },
       { h: 'Còn nợ hàng tháng này', w: 100, v: (x) => num(x.charge > 0 ? (x.left ? money(x.left) : 'Đã trả đủ') : '—', { color: x.left ? '#c0392b' : undefined }), f: num(money(sum(dr, 'left'))) },
-      { h: 'Nợ cuối tháng', w: 90, v: (x) => num(money(x.closing), { bold: true }), f: num(money(sum(dr, 'closing'))) },
+      { h: 'Nợ cuối tháng', w: 90, v: (x) => num(money(x.end), { bold: true }), f: num(money(sum(dr, 'end'))) },
     ];
     content.push(grid(cols.map((c) => c.w), cols.map((c, i) => th(c.h, i ? 'right' : 'left')), dr.map((x) => cols.map((c) => c.v(x))), cols.map((c) => c.f)));
   }

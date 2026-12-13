@@ -4,14 +4,15 @@
 import React from 'react';
 import { money } from '../lib/format.js';
 
-// opening: nợ chuyển từ năm trước; months: [{ charge, paid }] 12 tháng → mỗi tháng thêm opening (nợ đầu tháng), closing, left (còn nợ của hàng tháng đó)
+// opening: nợ chuyển từ năm trước; months: [{ charge, paid }] 12 tháng → mỗi tháng thêm opening (nợ đầu tháng), closing (cộng dồn), end (nợ cuối tháng = hàng nhập − trả hàng + chi phí khác − đã trả, chỉ tính trong tháng),
+// left (còn nợ của hàng tháng đó)
 export function debtByMonth(opening, months) {
   let pool = Math.max(-opening, 0) + months.reduce((t, m) => t + m.paid + Math.max(-m.charge, 0), 0);
   const take = (v) => { const x = Math.min(Math.max(v, 0), pool); pool -= x; return v > 0 ? v - x : 0; };
   const openLeft = take(opening);
   let bal = opening;
   const rows = months.map((m) => {
-    const r = { ...m, opening: bal, closing: bal + m.charge - m.paid };
+    const r = { ...m, opening: bal, closing: bal + m.charge - m.paid, end: m.charge - m.paid };
     bal = r.closing;
     return r;
   });
