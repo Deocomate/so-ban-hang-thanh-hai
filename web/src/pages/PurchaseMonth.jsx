@@ -90,7 +90,8 @@ const Kpi = ({ label, value, sub, hero }) => (
 );
 
 export function PurchaseMonthReport() {
-  const { open, can } = useApp();
+  const { open, can, toast } = useApp();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const canBuy = can('nhap_hang');
   const today = todayVN();
   const thisYear = Number(today.slice(0, 4));
@@ -168,6 +169,51 @@ export function PurchaseMonthReport() {
     { name: 'Vay NCC', rows: d?.loans || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'supplier_name', label: 'Nhà cung cấp', width: 24 }, { key: 'code', label: 'Mã' },
       { key: 'amount', label: 'Số tiền vay', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
   ]);
+  // Xuất PDF đúng tháng / cả năm đang xem: các ô tóm tắt và các bảng như trên trang
+  const doPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { reportPdf, downloadPdf, ORANGE } = await import('../lib/docs/report-pdf.js');
+      const R = 'right'; const RED = '#c0392b'; const dash = (v, f = money) => (v ? f(v) : '—'); const b = (text, color) => ({ text, bold: true, color });
+      const sections = [];
+      if (month) {
+        sections.push({ title: `NHẬP HÀNG ${TAG}`, total: money(s.goods), color: ORANGE, empty: `Không nhập hàng trong tháng ${month}/${year}`,
+          columns: [{ h: 'Ngày', w: 40 }, { h: 'Nhà cung cấp', w: 125 }, { h: 'Tên hàng', w: '*' }, { h: 'ĐVT', w: 36 }, { h: 'Số lượng', w: 52, align: R }, { h: 'Đơn giá', w: 58, align: R }, { h: 'Thành tiền', w: 70, align: R }, { h: 'Tổng tiền hàng', w: 76, align: R }],
+          rows: rows.map((r) => [r.first ? dmy(r.day).slice(0, 5) : '', r.first ? { text: [{ text: r.supplier_name || '', bold: true }, { text: `\n${r.customer_name ? `KH: ${r.customer_name}` : r.po_code || ''}`, fontSize: 8, color: '#666666' }] } : '',
+            r.product_name, r.unit || '', fq(r.qty), money(r.price), money(r.amount), r.first ? b(money(goodsOf[r.receipt_id])) : '']),
+          foot: [{ text: `Tổng tháng ${month}`, colSpan: 6 }, '', '', '', '', '', money(s.goods), money(s.goods)] });
+      } else {
+        sections.push({ title: `TỔNG HỢP 12 THÁNG NĂM ${year}`, total: money(s.goods), color: ORANGE,
+          columns: [{ h: 'Tháng', w: '*' }, { h: 'Lần nhập', w: 60, align: R }, { h: 'Tiền hàng', w: 95, align: R }, { h: 'Vận chuyển', w: 85, align: R }, { h: 'Trả hàng', w: 85, align: R }, { h: 'Vay NCC', w: 85, align: R }, { h: 'Đã trả NCC', w: 95, align: R }],
+          rows: byMonth.map((r) => [b(`Tháng ${r.month}`), dash(r.rcpts, fq), r.goods ? b(money(r.goods)) : '—', dash(r.ship), r.ret ? `−${money(r.ret)}` : '—', dash(r.loan), dash(r.paid)]),
+          foot: [`Cả năm ${year}`, fq(sum(byMonth, 'rcpts')), money(sum(byMonth, 'goods')), money(sum(byMonth, 'ship')), `−${money(sum(byMonth, 'ret'))}`, money(sum(byMonth, 'loan')), money(sum(byMonth, 'paid'))] });
+      }
+      sections.push({ title: `TỔNG HỢP THEO NHÀ CUNG CẤP ${TAG}`, total: money(s.goods), empty: 'Không có nhập hàng, trả hàng, vay hay trả tiền trong kỳ này',
+        columns: [{ h: 'Nhà cung cấp', w: '*' }, { h: 'Lần nhập', w: 55, align: R }, { h: 'Tiền hàng', w: 85, align: R }, { h: 'Tiền VC', w: 75, align: R }, { h: 'Trả hàng', w: 75, align: R }, { h: 'Vay', w: 75, align: R }, { h: 'Đã trả', w: 85, align: R }, { h: 'Còn nợ hiện tại', w: 90, align: R }],
+        rows: bySup.map((r) => [b(r.name), dash(r.rcpts, fq), r.goods ? b(money(r.goods)) : '—', dash(r.ship), r.ret ? `−${money(r.ret)}` : '—', dash(r.loan), dash(r.paid), r.balance > 0 ? b(money(r.balance), RED) : 'Hết nợ']),
+        foot: ['Tổng', fq(sum(bySup, 'rcpts')), money(sum(bySup, 'goods')), money(sum(bySup, 'ship')), `−${money(sum(bySup, 'ret'))}`, money(sum(bySup, 'loan')), money(sum(bySup, 'paid')), ''] });
+      sections.push({ title: `TRẢ HÀNG THEO NHÀ CUNG CẤP ${TAG}`, total: s.ret ? `−${money(s.ret)}` : money(0), empty: month ? `Không trả hàng nhập trong tháng ${month}/${year}` : `Không trả hàng nhập trong năm ${year}`,
+        columns: [{ h: 'Nhà cung cấp', w: 130 }, { h: 'Ngày', w: 55 }, { h: 'Phiếu trả', w: 70 }, { h: 'Tên hàng', w: '*' }, { h: 'ĐVT', w: 36 }, { h: 'Số lượng', w: 55, align: R }, { h: 'Thành tiền', w: 75, align: R }],
+        rows: retRows.map((r) => [r.firstS ? b(r.supplier_name) : '', dmy(r.day), r.code, r.product_name, r.unit || '', fq(r.qty), money(r.amount)]),
+        foot: [{ text: 'Tổng', colSpan: 6 }, '', '', '', '', '', money(s.ret)] });
+      if (loans.length) sections.push({ title: `VAY TIỀN NHÀ CUNG CẤP ${TAG}`, total: money(s.loan),
+        columns: [{ h: 'Ngày', w: 55 }, { h: 'Nhà cung cấp', w: 150 }, { h: 'Mã', w: 70 }, { h: 'Số tiền vay', w: 90, align: R }, { h: 'Ghi chú', w: '*' }],
+        rows: loans.map((r) => [dmy(r.day), b(r.supplier_name), r.code, b(money(r.amount)), r.note || '']), foot: ['Tổng', '', '', money(s.loan), ''] });
+      sections.push({ title: `TRẢ TIỀN NHÀ CUNG CẤP ${TAG}`, total: money(s.paid), empty: month ? `Chưa có khoản trả tiền NCC trong tháng ${month}/${year}` : `Chưa có khoản trả tiền NCC trong năm ${year}`,
+        columns: [{ h: 'Ngày', w: 55 }, { h: 'Nhà cung cấp', w: 150 }, { h: 'Tài khoản', w: 100 }, { h: 'Số tiền chuyển', w: 85, align: R }, { h: 'Thực trả', w: 85, align: R }, { h: 'Ghi chú', w: '*' }],
+        rows: pays.map((r) => [dmy(r.day), b(r.supplier_name), r.fund || '', money(r.amount), b(money(r.paid), r.refund ? RED : undefined), r.note || '']),
+        foot: ['Tổng', '', '', money(sum(pays, 'amount')), money(s.paid), ''], note: 'Chuyển từ TK Công ty thì thực trả tính sau trừ 8%.' });
+      const kpis = [[
+        { label: `Tiền hàng nhập ${tag}`, value: s.goods, sub: `${fq(s.rcpts)} lần nhập · ${fq(s.sups)} nhà cung cấp` },
+        { label: `Vận chuyển ${tag}`, value: s.ship, sub: s.shipOwe ? `Chưa trả cước ${money(s.shipOwe)}` : null },
+        { label: `Đã trả NCC ${tag}`, value: s.paid, sub: [s.ret && `Trả hàng ${money(s.ret)}`, s.loan && `Vay ${money(s.loan)}`].filter(Boolean).join(' · ') || null },
+        { hero: true, label: 'Còn nợ NCC (hiện tại)', value: sum(owe, 'balance'), sub: `${fq(owe.length)} nhà cung cấp còn nợ` },
+      ]];
+      const per = month ? `tháng ${month}/${year}` : `năm ${year}`;
+      await downloadPdf(`bao-cao-thang-mua-hang-${month ? `T${pad(month)}-` : ''}${year}.pdf`,
+        () => reportPdf({ title: `BÁO CÁO MUA HÀNG ${per.toUpperCase()}`, today, kpis, sections, footerText: `Báo cáo mua hàng ${per}` }), toast);
+    } finally { setPdfBusy(false); }
+  };
 
   return (
     <div className="stack">
@@ -175,6 +221,7 @@ export function PurchaseMonthReport() {
         <div className="muted small">Hàng nhập của mọi nhà cung cấp theo lần nhập; tổng hợp, trả hàng và các khoản trả tiền theo từng nhà cung cấp.</div>
         <div className="row gap-s">
           <Select value={year} onChange={(v) => setYear(Number(v))} options={years} />
+          {d && <Btn icon="dl" busy={pdfBusy} onClick={doPdf}>Xuất PDF</Btn>}
           {d && <Btn icon="dl" onClick={doExport}>Xuất Excel</Btn>}
         </div>
       </div>

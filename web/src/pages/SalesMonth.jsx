@@ -27,7 +27,8 @@ const Kpi = ({ label, value, sub, hero }) => (
 );
 
 export function SalesMonthReport() {
-  const { open, can } = useApp();
+  const { open, can, toast } = useApp();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const canEdit = can('ban_hang');
   const today = todayVN();
   const thisYear = Number(today.slice(0, 4));
@@ -84,6 +85,50 @@ export function SalesMonthReport() {
     { name: 'Trả hàng', rows: d?.returns || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'code', label: 'Phiếu trả' }, { key: 'customer_name', label: 'Khách hàng', width: 24 },
       { key: 'product_name', label: 'Tên hàng', width: 44 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 14 }] },
   ]);
+  // Xuất PDF đúng tháng / cả năm đang xem: các ô tóm tắt và các bảng như trên trang
+  const doPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { reportPdf, downloadPdf, ORANGE } = await import('../lib/docs/report-pdf.js');
+      const R = 'right'; const RED = '#c0392b'; const dash = (v, f = money) => (v ? f(v) : '—'); const b = (text, color) => ({ text, bold: true, color });
+      const TAG = month ? `T${pad(month)}.${year}` : `NĂM ${year}`;
+      const sections = [];
+      if (month) {
+        sections.push({ title: `BÁN HÀNG ${TAG}`, total: money(s.goods), color: ORANGE, empty: `Không giao hàng trong tháng ${month}/${year}`,
+          columns: [{ h: 'Ngày', w: 32 }, { h: 'Khách hàng', w: 105 }, { h: 'Tên hàng', w: '*' }, { h: 'ĐVT', w: 32 }, { h: 'Số lượng', w: 46, align: R }, { h: 'Đơn giá', w: 52, align: R },
+            { h: 'Thành tiền', w: 62, align: R }, { h: 'Tổng tiền hàng', w: 66, align: R }, { h: 'Tình trạng TT', w: 62 }, { h: 'Tiền VC', w: 52, align: R }, { h: 'Đơn vị VC', w: 62 }, { h: 'TT cước', w: 40 }],
+          rows: rows.map((r) => {
+            if (!r.first) return ['', '', r.product_name, r.unit || '', fq(r.qty), money(r.price), money(r.amount), '', '', '', '', ''];
+            const id = r.delivery_id; const gg = g(id); const debt = debtOf(id);
+            return [dmy(r.day).slice(0, 5), { text: [{ text: r.customer_name || '', bold: true }, { text: `\n${r.order_code || ''}`, fontSize: 8, color: '#666666' }] },
+              r.product_name, r.unit || '', fq(r.qty), money(r.price), money(r.amount), b(money(goodsOf[id])),
+              { text: [{ text: stOf(id) || '', color: unpaidOf(id) ? RED : undefined }, debt > 0 ? { text: `\ncòn nợ ${money(debt)}`, fontSize: 8, color: RED } : ''] },
+              gg.ship ? money(gg.ship) : '—', gg.carrier || gg.carrier_auto || '', PAY_ST[shipSt(id)] || ''];
+          }),
+          foot: [{ text: `Tổng tháng ${month}`, colSpan: 6 }, '', '', '', '', '', money(s.goods), money(s.goods), s.debt ? { text: `còn nợ ${money(s.debt)}`, color: RED } : '', money(s.ship), '', ''] });
+      } else {
+        sections.push({ title: `TỔNG HỢP 12 THÁNG NĂM ${year}`, total: money(s.goods), color: ORANGE,
+          columns: [{ h: 'Tháng', w: '*' }, { h: 'Lần giao', w: 60, align: R }, { h: 'Tiền hàng', w: 95, align: R }, { h: 'Vận chuyển', w: 85, align: R }, { h: 'Cước chưa trả', w: 85, align: R }, { h: 'Khách trả hàng', w: 90, align: R }, { h: 'Khách còn nợ', w: 95, align: R }],
+          rows: byMonth.map((r) => [b(`Tháng ${r.month}`), dash(r.dels, fq), r.goods ? b(money(r.goods)) : '—', dash(r.ship), r.shipOwe ? { text: money(r.shipOwe), color: RED } : '—', r.ret ? `−${money(r.ret)}` : '—',
+            r.debt ? b(money(r.debt), RED) : r.dels ? 'Đã TT đủ' : '—']),
+          foot: [`Cả năm ${year}`, fq(sum(byMonth, 'dels')), money(sum(byMonth, 'goods')), money(sum(byMonth, 'ship')), money(sum(byMonth, 'shipOwe')), `−${money(sum(byMonth, 'ret'))}`, money(sum(byMonth, 'debt'))] });
+      }
+      sections.push({ title: `KHÁCH TRẢ HÀNG ${TAG}`, total: s.ret ? `−${money(s.ret)}` : money(0), empty: month ? `Không có khách trả hàng trong tháng ${month}/${year}` : `Không có khách trả hàng trong năm ${year}`,
+        columns: [{ h: 'Ngày', w: 55 }, { h: 'Phiếu trả', w: 90 }, { h: 'Khách hàng', w: 130 }, { h: 'Tên hàng', w: '*' }, { h: 'ĐVT', w: 36 }, { h: 'Số lượng', w: 55, align: R }, { h: 'Thành tiền', w: 75, align: R }],
+        rows: retRows.map((r) => [r.first ? dmy(r.day) : '', r.first ? { text: [r.code || '', r.reason ? { text: `\n${r.reason}`, fontSize: 8, color: '#666666' } : ''] } : '', r.first ? b(r.customer_name || '') : '',
+          r.product_name, r.unit || '', fq(r.qty), money(r.amount)]),
+        foot: [{ text: 'Tổng', colSpan: 6 }, '', '', '', '', '', money(s.ret)] });
+      const kpis = [[
+        { label: `Tiền hàng ${tag}`, value: s.goods, sub: `${fq(s.dels)} lần giao · ${fq(s.custs)} khách` },
+        { label: `Vận chuyển ${tag}`, value: s.ship, sub: [s.shipOwe ? `Chưa trả cước ${money(s.shipOwe)}` : null, s.shipUnk ? `${fq(s.shipUnk)} lần giao chưa ghi TT cước` : null].filter(Boolean).join(' · ') || (s.ship ? 'Đã trả hết cước' : null) },
+        { label: `Khách trả hàng ${tag}`, value: s.ret, sub: rets.length ? `${new Set(rets.map((r) => r.return_id)).size} phiếu trả` : null },
+        { hero: true, label: `Khách còn nợ ${tag}`, value: s.debt, sub: s.unpaid ? `${fq(s.unpaid)} lần giao Chưa TT` : 'Các lần giao đã thanh toán đủ' },
+      ]];
+      const per = month ? `tháng ${month}/${year}` : `năm ${year}`;
+      await downloadPdf(`bao-cao-thang-ban-hang-${month ? `T${pad(month)}-` : ''}${year}.pdf`,
+        () => reportPdf({ title: `BÁO CÁO BÁN HÀNG ${per.toUpperCase()}`, today, kpis, sections, footerText: `Báo cáo bán hàng ${per}` }), toast);
+    } finally { setPdfBusy(false); }
+  };
 
   return (
     <div className="stack">
@@ -91,6 +136,7 @@ export function SalesMonthReport() {
         <div className="muted small">Hàng bán theo từng lần giao; vận chuyển (tiền vc, đơn vị, đã trả cước chưa) và khách đã thanh toán bằng gì.</div>
         <div className="row gap-s">
           <Select value={year} onChange={(v) => setYear(Number(v))} options={years} />
+          {d && <Btn icon="dl" busy={pdfBusy} onClick={doPdf}>Xuất PDF</Btn>}
           {d && <Btn icon="dl" onClick={doExport}>Xuất Excel</Btn>}
         </div>
       </div>
