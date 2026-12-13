@@ -278,18 +278,7 @@ export function MyAttendancePage() {
               <Kpis data={data} emp={emp} />
             </div>
           </div>
-          <section className="card stack-s">
-            <b>Phiếu lương</b>
-            <Table dense rows={data.payslips} empty="Chưa có bảng lương nào" columns={[
-              { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
-              { key: 'b', label: 'Lương chính', align: 'right', render: (l) => money(l.base) },
-              { key: 'r', label: '% doanh thu', align: 'right', render: (l) => money(l.commission + l.bonus) },
-              { key: 'a', label: 'Ăn trưa', align: 'right', render: (l) => money(l.allowance) },
-              { key: 'j', label: 'Cộng / trừ', align: 'right', render: (l) => money(l.adjust + l.ot - l.deduction) },
-              { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
-              { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
-            ]} />
-          </section>
+          <Payslips rows={data.payslips} />
           <CopyAttLink label="Link chấm công của bạn (lưu lại để mở nhanh)" />
         </>
       )}
@@ -300,12 +289,20 @@ export function MyAttendancePage() {
 
 // ---------- DOANH SỐ CỦA TÔI (nhân viên không lương ngày, chỉ hưởng % doanh số) ----------
 function MySalesPage({ month, setMonth, data, emp }) {
-  const s = emp.summary; const p = emp.pay || {};
-  const m = `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
-  const rows = data.my_sales || [];
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Doanh số của tôi</h1></div><MonthNav month={month} setMonth={setMonth} /></div>
+      <SalesView month={month} emp={emp} rows={data.my_sales || []} payslips={data.payslips} />
+    </div>
+  );
+}
+
+// Phần thân trang "Doanh số của tôi" — dùng chung cho nhân viên tự xem và người quản lý lương xem hộ
+function SalesView({ month, emp, rows, payslips }) {
+  const s = emp.summary; const p = emp.pay || {};
+  const m = `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
+  return (
+    <>
       <div className="kpis kpis-4">
         <div className="kpi key"><span className="kpi-label">Doanh số bán {m}</span><span className="kpi-value">{money(s.sales || 0)} đ</span><span className="kpi-sub">{rows.filter((r) => r.revenue > 0).length} hóa đơn · đã trừ hàng trả</span></div>
         <div className="kpi"><span className="kpi-label">% được hưởng</span><span className="kpi-value">{pctText(s.sales_pct || 0)}</span><span className="kpi-sub">trên doanh số bán</span></div>
@@ -314,24 +311,90 @@ function MySalesPage({ month, setMonth, data, emp }) {
       </div>
       <section className="card stack-s">
         <b>Hóa đơn tính vào doanh số {m}</b>
-        <Table dense rows={rows} empty="Chưa có hóa đơn nào ghi bạn là người bán trong tháng này" foot={{ v: money(s.sales || 0) }} columns={[
+        <Table dense rows={rows} empty={`Chưa có hóa đơn nào ghi ${emp.is_me ? 'bạn' : emp.name} là người bán trong tháng này`} foot={{ v: money(s.sales || 0) }} columns={[
           { key: 'd', label: 'Ngày', render: (r) => dmy(r.date) },
           { key: 'c', label: 'Hóa đơn', render: (r) => <><b>{r.code}</b>{r.revenue < 0 ? <div className="cell-sub">trả hàng · đơn {r.order_code}</div> : <div className="cell-sub">đơn {r.order_code}</div>}</> },
           { key: 'k', label: 'Khách hàng', render: (r) => r.customer_name || '—' },
           { key: 'v', label: 'Doanh số', align: 'right', render: (r) => <span className={r.revenue < 0 ? 'bad' : ''}>{money(r.revenue)}</span> },
         ]} />
-        <div className="small muted">Doanh số = tiền hàng các hóa đơn đã giao có Người bán là bạn (chưa gồm VAT, cước), trừ hàng khách trả. Số chính thức theo bảng lương được chốt.</div>
+        <div className="small muted">Doanh số = tiền hàng các hóa đơn đã giao có Người bán là {emp.is_me ? 'bạn' : emp.name} (chưa gồm VAT, cước), trừ hàng khách trả. Số chính thức theo bảng lương được chốt.</div>
       </section>
-      <section className="card stack-s">
-        <b>Phiếu lương</b>
-        <Table dense rows={data.payslips} empty="Chưa có bảng lương nào" columns={[
-          { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
-          { key: 'r', label: 'Hưởng theo doanh số', align: 'right', render: (l) => money(l.commission + l.bonus) },
-          { key: 'j', label: 'Cộng / trừ', align: 'right', render: (l) => money(l.adjust + l.ot - l.deduction) },
-          { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
-          { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
-        ]} />
-      </section>
+      <Payslips rows={payslips} salesOnly />
+    </>
+  );
+}
+
+const slipStatus = (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>);
+function Payslips({ rows, salesOnly }) {
+  return (
+    <section className="card stack-s">
+      <b>Phiếu lương</b>
+      <Table dense rows={rows} empty="Chưa có bảng lương nào" columns={[
+        { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
+        ...(salesOnly ? [{ key: 'r', label: 'Hưởng theo doanh số', align: 'right', render: (l) => money(l.commission + l.bonus) }] : [
+          { key: 'b', label: 'Lương chính', align: 'right', render: (l) => money(l.base) },
+          { key: 'r', label: '% doanh thu', align: 'right', render: (l) => money(l.commission + l.bonus) },
+          { key: 'a', label: 'Ăn trưa', align: 'right', render: (l) => money(l.allowance) }]),
+        { key: 'j', label: 'Cộng / trừ', align: 'right', render: (l) => money(l.adjust + l.ot - l.deduction) },
+        { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
+        { key: 's', label: 'Trạng thái', render: slipStatus },
+      ]} />
+    </section>
+  );
+}
+
+// ---------- LƯƠNG TẠM TÍNH CẢ NHÓM (trang Bảng lương của người quản lý lương) ----------
+// Mỗi nhân viên một dòng với lương tạm tính đến hôm nay (cùng cách tính với trang nhân viên tự xem);
+// bấm một dòng để xem đúng trang lương mà nhân viên đó nhìn thấy.
+export function PayPreview() {
+  const { month, setMonth, q, data } = useMonth();
+  const emps = (data?.employees || []).filter((e) => e.pay && (e.active || e.pay.total));
+  const sum = (k) => emps.reduce((s, e) => s + (e.pay[k] || 0), 0);
+  return (
+    <div className="stack">
+      <div className="row gap"><span className="grow small muted">Lương tạm tính tháng {Number(month.slice(5))}/{month.slice(0, 4)} theo chấm công và doanh thu đến hôm nay — giống số nhân viên thấy trên trang của mình. Bấm một người để xem chi tiết.</span>
+        <MonthNav month={month} setMonth={setMonth} /></div>
+      <ErrorBox error={q.error} />
+      {data && !data.can_pay ? <Note tone="warn">Bạn chưa có quyền xem lương của nhân viên.</Note> : (
+        <Table rows={data ? emps : null} empty="Chưa có nhân viên — thêm ở Nhân viên › Danh sách nhân viên"
+          foot={data ? { b: money(sum('base')), r: money(sum('revenue_share')), h: money(sum('sales_share')), a: money(sum('lunch')), t: money(sum('total')) } : null}
+          expand={(e) => <EmployeePay data={data} emp={e} month={month} />} columns={[
+            { key: 'n', label: 'Nhân viên', render: (e) => <><div className="cell-main">{e.name}{!e.active && <> <Pill tone="mute">đã nghỉ</Pill></>}</div>
+              <div className="cell-sub">{e.code}{e.title ? ` · ${e.title}` : ''}{e.sales_only ? ' · hưởng theo doanh số' : ` · ${fq(e.summary.paid_days)} công`}</div></> },
+            { key: 'b', label: 'Lương theo công', align: 'right', render: (e) => (e.sales_only ? '—' : money(e.pay.base)) },
+            { key: 'r', label: '% doanh thu chung', align: 'right', render: (e) => (e.summary.revenue_pct ? <>{money(e.pay.revenue_share)}<div className="cell-sub">{pctText(e.summary.revenue_pct)} × {money(e.summary.revenue)}</div></> : '—') },
+            { key: 'h', label: 'Hoa hồng doanh số', align: 'right', render: (e) => (e.summary.sales_pct ? <>{money(e.pay.sales_share)}<div className="cell-sub">{pctText(e.summary.sales_pct)} × {money(e.summary.sales)}</div></> : '—') },
+            { key: 'a', label: 'Ăn trưa', align: 'right', render: (e) => (e.pay.lunch ? money(e.pay.lunch) : '—') },
+            { key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> },
+          ]} />
+      )}
+    </div>
+  );
+}
+
+// Trang lương của một nhân viên, đúng như nhân viên đó tự xem (Doanh số của tôi / Chấm công của tôi)
+function EmployeePay({ data, emp, month }) {
+  const q = useRpcData('att_employee', { month, employee_id: emp.id });
+  const [pick, setPick] = useState(null);
+  const x = q.data?.employee_id === emp.id && q.data?.month === month ? q.data : null;
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!x) return <Loading />;
+  if (emp.sales_only) return <div className="stack"><SalesView month={month} emp={emp} rows={x.sales} payslips={x.payslips} /></div>;
+  return (
+    <div className="stack">
+      <div className="att-layout">
+        <section className="card stack-s">
+          <div className="row"><b className="grow">Bảng công tháng {Number(month.slice(5))}/{month.slice(0, 4)}</b><span className="small muted">Bấm vào ngày để chấm hoặc sửa</span></div>
+          <MonthGrid data={data} emp={emp} onPick={setPick} />
+          <Legend />
+        </section>
+        <div className="stack">
+          <PayCard emp={emp} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : `Lương tạm tính tháng ${Number(month.slice(5))}`} />
+          <Kpis data={data} emp={emp} />
+        </div>
+      </div>
+      <Payslips rows={x.payslips} />
+      {pick && <DayEditor data={data} emp={emp} date={pick} onClose={() => setPick(null)} />}
     </div>
   );
 }

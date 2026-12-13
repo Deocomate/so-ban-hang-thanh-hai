@@ -87,6 +87,14 @@ const m4 = await api.call('att_month', { book_id: TH, month });
 C('Lưới tháng biết kỳ đã chốt', m4.locks.length, 1);
 C('Nhân viên thấy phiếu lương của mình', [m4.payslips.length, m4.payslips[0].code], [1, ps.code || m4.payslips[0].code]);
 await E('Kỳ đã chốt không tự chấm lại được', () => api.call('att_save_day', { book_id: TH, employee_id: L.id, work_date: today, status: 'nghi_phep' }), 'đã chốt');
+await E('Nhân viên không xem trang lương của người khác', () => api.call('att_employee', { book_id: TH, employee_id: H.id, month }), 'Quản lý lương');
+
+G('Trang Bảng lương: chủ xem trang lương của từng nhân viên như nhân viên thấy');
+api.as(owner);
+const ev = await api.call('att_employee', { book_id: TH, employee_id: L.id, month });
+C('Cùng phiếu lương nhân viên thấy', ev.payslips.map((x) => x.code), m4.payslips.map((x) => x.code));
+C('Có danh sách hóa đơn tính doanh số', [ev.month, Array.isArray(ev.sales)], [month, true]);
+await E('Không xem nhân viên của sổ khác', () => api.call('att_employee', { book_id: VG, employee_id: L.id, month }), 'Không tìm thấy');
 
 G('Thêm nhân viên kèm email: mời đặt mật khẩu để chấm công');
 api.as(owner);

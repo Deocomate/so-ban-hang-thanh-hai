@@ -20,6 +20,24 @@ function writer(b, employeeId) {
   fail(me ? 'Bạn chỉ chấm công được cho chính mình' : NOT_LINKED, 403);
 }
 
+// Phiếu lương (các bảng lương chưa hủy) của một nhân viên, mới nhất trước
+const payslipsOf = (empId) => all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust,
+    l.total, l.paid, l.unpaid, l.breakdown
+  from v_paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.employee_id = ? and s.status <> 'huy' order by s.period_from desc limit 12`, empId)
+  .map((x) => ({ ...x, breakdown: json(x.breakdown) }));
+
+// Người quản lý lương xem trang lương của một nhân viên đúng như nhân viên đó thấy: hóa đơn tính doanh số và phiếu lương trong tháng
+export function att_employee(p) {
+  const b = p.book_id;
+  requirePerm(b, 'quan_ly_luong');
+  const e = one(`select * from employees where book_id = ? and id = ?`, b, p.employee_id);
+  if (!e) fail('Không tìm thấy nhân viên', 404);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(p.month || '') ? p.month : today().slice(0, 7);
+  const from = `${month}-01`;
+  const to = addDays(addMonths(from, 1), -1);
+  return { month, employee_id: e.id, sales: salesDocs(b, e, from, to), payslips: payslipsOf(e.id) };
+}
+
 export function att_month(p) {
   const b = p.book_id;
   requirePerm(b, null);
@@ -52,10 +70,7 @@ export function att_month(p) {
       pay: showPay ? { type: c.detail.type, rate: c.detail.rate, base: c.base, revenue_share: c.detail.team_share, sales_share: c.detail.sales_share, lunch: c.allowance, total: c.total } : null,
     };
   });
-  const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust,
-      l.total, l.paid, l.unpaid, l.breakdown
-    from v_paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.employee_id = ? and s.status <> 'huy' order by s.period_from desc limit 12`, me.id)
-    .map((x) => ({ ...x, breakdown: json(x.breakdown) })) : [];
+  const payslips = me ? payslipsOf(me.id) : [];
   const st = staffSettings(b);
   return {
     month, from, to, today: today(), me_id: me?.id || null, can_manage: manage, can_pay: owner,

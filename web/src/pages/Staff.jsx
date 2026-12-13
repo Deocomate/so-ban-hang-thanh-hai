@@ -4,8 +4,9 @@ import { useApp, useQ, useAction, useRpcData } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN, monthStart, monthEnd, match } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
 import { PeriodPicker, usePeriod } from '../components/Period.jsx';
+import { PayPreview } from './Attendance.jsx';
 import {
-  Btn, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, ConfirmBtn, Section, ListPage, FilterBox, RadioList, MonthInput,
+  Btn, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, ConfirmBtn, Section, ListPage, FilterBox, RadioList, MonthInput, usePageTab,
 } from '../components/ui.jsx';
 
 const payText = (p) => (p?.rate != null ? `${money(p.rate)} đ / tháng${p.revenue_pct ? ` + ${fq(p.revenue_pct)}% doanh thu chung` : ''}${p.sales_pct ? ` + ${fq(p.sales_pct)}% hoa hồng doanh số` : ''}` : '—');
@@ -128,18 +129,24 @@ function PayForm({ pay, setPay, lunchDefault, stdDays }) {
 }
 
 // ---------- BẢNG LƯƠNG ----------
-export function PaysheetsPage() {
+// Hai phần: "Lương tạm tính" (lương từng người đến hôm nay, đúng như nhân viên thấy trên trang của mình) và "Bảng lương đã lập".
+export function PaysheetsPage(props) {
   const { open } = useApp();
+  const [view, setView] = usePageTab(props, 'tam-tinh', ['tam-tinh', 'da-lap']);
   const [st, setSt] = useState('');
   const q = useQ('paysheets', [], 'created_at desc', 500);
   const all = q.data || [];
   const rows = all.filter((s) => (st ? s.status === st : s.status !== 'huy'));
   return (
     <ListPage title="Bảng lương"
-      filters={<FilterBox title="Trạng thái"><RadioList value={st} onChange={setSt} options={[{ value: '', label: 'Tất cả', count: all.filter((s) => s.status !== 'huy').length },
-        ...[['tam', 'Tạm tính'], ['chot', 'Đã chốt'], ['huy', 'Đã hủy']].map(([v, l]) => ({ value: v, label: l, count: all.filter((s) => s.status === v).length }))]} /></FilterBox>}
+      filters={<>
+        <FilterBox title="Xem"><RadioList value={view} onChange={setView} options={[{ value: 'tam-tinh', label: 'Lương tạm tính' },
+          { value: 'da-lap', label: 'Bảng lương đã lập', count: all.filter((s) => s.status !== 'huy').length }]} /></FilterBox>
+        {view === 'da-lap' && <FilterBox title="Trạng thái"><RadioList value={st} onChange={setSt} options={[{ value: '', label: 'Tất cả', count: all.filter((s) => s.status !== 'huy').length },
+          ...[['tam', 'Tạm tính'], ['chot', 'Đã chốt'], ['huy', 'Đã hủy']].map(([v, l]) => ({ value: v, label: l, count: all.filter((s) => s.status === v).length }))]} /></FilterBox>}
+      </>}
       actions={<Btn kind="primary" icon="plus" onClick={() => open('paysheet-new', {})}>Bảng tính lương</Btn>}>
-      <ErrorBox error={q.error} />
+      {view === 'tam-tinh' ? <PayPreview /> : <><ErrorBox error={q.error} />
       <Table rows={q.data ? rows : null} empty="Chưa có bảng lương" expand={(s, close) => <PaysheetDetail id={s.id} onClose={close} />} columns={[
         { key: 'c', label: 'Mã', render: (s) => <><div className="cell-main">{s.code}</div><div className="cell-sub">{s.name}</div></> },
         { key: 'k', label: 'Kỳ làm việc', render: (s) => `${dmy(s.period_from)} – ${dmy(s.period_to)}` },
@@ -148,7 +155,7 @@ export function PaysheetsPage() {
         { key: 'p', label: 'Đã trả', align: 'right', render: (s) => money(s.paid) },
         { key: 'u', label: 'Còn cần trả', align: 'right', render: (s) => money(s.unpaid) },
         { key: 's', label: 'Trạng thái', render: (s) => <Pill tone={s.status === 'chot' ? 'good' : s.status === 'tam' ? 'warn' : 'mute'}>{s.status_label}</Pill> },
-      ]} />
+      ]} /></>}
     </ListPage>
   );
 }
