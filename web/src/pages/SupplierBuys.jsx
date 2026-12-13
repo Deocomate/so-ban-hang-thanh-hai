@@ -4,12 +4,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp, useRpcData, useAction } from '../lib/store.jsx';
-import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
+import { money, short, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 import { SupplierExtras } from './SupplierExtras.jsx';
 import { DebtSummary, debtByMonth } from './SupplierDebt.jsx';
 import { StatusPill, PAY_ST } from '../components/StatusCells.jsx';
+import './supplier-buys-charts.css';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -162,6 +163,59 @@ function PayStatusCell({ g, auto, canEdit }) {
   const { run } = useAction();
   return <StatusPill value={g.pay_status} auto={auto} canEdit={canEdit} autoHint="Tự tính theo tiền đã trả (cấn vào lần nhập cũ trước)"
     save={(next) => run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next })} />;
+}
+
+// Biểu đồ tròn: mặt hàng nào nhập (bán) nhiều nhất trong năm — 8 mặt hàng lớn nhất, còn lại gộp "Các mặt hàng khác"
+const PIE = ['#115462', '#e08a3c', '#4f8f99', '#c0574a', '#8a6fbf', '#7a8a55', '#d4a72c', '#5b8fb9', '#b8c4c6'];
+const TOP = 8;
+function ProductPie({ rows, year }) {
+  const total = sum(rows);
+  if (!total) return <div className="muted small">Không nhập hàng trong năm {year}</div>;
+  const parts = rows.slice(0, TOP).map((r) => ({ label: `${r.product_name}${r.unit ? ` (${r.unit})` : ''}`, qty: r.qty, amount: r.amount }));
+  const rest = rows.slice(TOP);
+  if (rest.length) parts.push({ label: `Các mặt hàng khác (${rest.length})`, amount: sum(rest), other: true });
+  const R = 100; const r0 = 58; const C = 110;
+  const pt = (a, rad) => `${C + rad * Math.sin(a)},${C - rad * Math.cos(a)}`;
+  let acc = 0;
+  const slices = parts.map((p, i) => {
+    const a0 = (acc / total) * Math.PI * 2; acc += p.amount; const a1 = Math.min((acc / total) * Math.PI * 2, Math.PI * 2 - 1e-4);
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    const d = `M${pt(a0, R)} A${R},${R} 0 ${big} 1 ${pt(a1, R)} L${pt(a1, r0)} A${r0},${r0} 0 ${big} 0 ${pt(a0, r0)}Z`;
+    return { ...p, d, color: PIE[p.other ? PIE.length - 1 : i % (PIE.length - 1)] };
+  });
+  const pc = (v) => `${Math.round((v / total) * 1000) / 10}%`;
+  return (
+    <div className="sbc-pie">
+      <svg viewBox="0 0 220 220" role="img" aria-label="Tỷ trọng tiền nhập theo mặt hàng">
+        {slices.map((s) => <path key={s.label} d={s.d} fill={s.color}><title>{`${s.label}: ${money(s.amount)} đ (${pc(s.amount)})`}</title></path>)}
+        <text x={C} y={C - 6} textAnchor="middle" className="sbc-mid-l">Cả năm {year}</text>
+        <text x={C} y={C + 14} textAnchor="middle" className="sbc-mid-v">{short(total)}</text>
+      </svg>
+      <div className="sbc-legend">{slices.map((s) => (
+        <div key={s.label} title={`${s.label}${s.qty !== undefined ? ` — SL ${fq(s.qty)}` : ''}: ${money(s.amount)} đ`}>
+          <i style={{ background: s.color }} /><span>{s.label}</span><b>{short(s.amount)}</b><em>{pc(s.amount)}</em>
+        </div>))}
+      </div>
+    </div>
+  );
+}
+
+// Biểu đồ cột: tiền nhập hàng từng tháng trong năm; bấm vào cột để xem chi tiết tháng đó
+function MonthBars({ months, year, onPick }) {
+  const max = Math.max(1, ...months.map((m) => m.amount));
+  return (
+    <div>
+      <div className="sbc-bars" role="img" aria-label={`Tiền nhập hàng theo tháng năm ${year}`}>{months.map((m) => (
+        <button type="button" key={m.month} className={m.amount ? '' : 'zero'} onClick={() => onPick(m.month)}
+          title={`Tháng ${m.month}/${year}: ${money(m.amount)} đ — ${m.receipts} lần nhập. Bấm để xem chi tiết`}>
+          {m.amount > 0 && <small>{short(m.amount)}</small>}
+          <i style={{ height: `${(m.amount / max) * 85}%` }} />
+        </button>))}
+      </div>
+      <div className="sbc-months">{months.map((m) => <span key={m.month}>T{m.month}</span>)}</div>
+      <div className="muted small sbc-note">Bấm vào một cột để xem chi tiết nhập hàng tháng đó.</div>
+    </div>
+  );
 }
 
 export function SupplierBuysPage() {
@@ -331,20 +385,11 @@ export function SupplierBuysPage() {
           <div className="dbb-grid">
             <section className="dbb-panel">
               <div className="dbb-bar"><span>THEO MẶT HÀNG</span><b>{money(total)}</b></div>
-              <Table dense rowKey="key" rows={products} empty={`Không nhập hàng trong năm ${year}`} columns={[
-                { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
-                { key: 'u', label: 'ĐVT', render: (r) => r.unit },
-                { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
-                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
-              ]} />
+              <div className="sbc-body"><ProductPie rows={products} year={year} /></div>
             </section>
             <section className="dbb-panel">
-              <div className="dbb-bar"><span>THEO KHÁCH HÀNG</span><b>{money(total)}</b></div>
-              <Table dense rowKey="key" rows={customers} empty={`Không nhập hàng trong năm ${year}`} columns={[
-                { key: 'c', label: 'Khách hàng', render: (r) => (r.customer_name ? <b>{r.customer_name}</b> : <span className="muted">Không theo đơn khách</span>) },
-                { key: 'r', label: 'Số lần nhập', align: 'right', render: (r) => fq(r.receipts) },
-                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
-              ]} />
+              <div className="dbb-bar"><span>NHẬP HÀNG THEO THÁNG</span><b>{money(total)}</b></div>
+              <div className="sbc-body"><MonthBars months={byMonth} year={year} onPick={setMonth} /></div>
             </section>
           </div>
           <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={0} />

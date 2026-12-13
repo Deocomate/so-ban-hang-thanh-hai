@@ -1,0 +1,27 @@
+/* Biểu đồ dưới trang Thanh Hải Xưởng (xem Cả năm): tròn theo mặt hàng, cột theo tháng */
+.sbc-body { padding: 14px 16px 16px; }
+.sbc-pie { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.sbc-pie svg { width: 220px; height: 220px; flex: none; display: block; margin: 0 auto; }
+.sbc-pie path { stroke: var(--surface); stroke-width: 1.5; cursor: default; transition: opacity .15s; }
+.sbc-pie svg:hover path { opacity: .55; }
+.sbc-pie svg path:hover { opacity: 1; }
+.sbc-mid-l { font-size: 11px; fill: var(--muted); }
+.sbc-mid-v { font-size: 17px; font-weight: 700; fill: var(--ink); }
+.sbc-legend { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sbc-legend > div { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 40px; gap: 8px; align-items: center; }
+.sbc-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.sbc-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbc-legend b, .sbc-legend em { font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
+.sbc-legend em { color: var(--muted); }
+.sbc-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 240px; border-bottom: 1px solid var(--line); }
+.sbc-bars button { all: unset; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; cursor: pointer; min-width: 0; }
+.sbc-bars button > i { width: 100%; max-width: 38px; border-radius: 4px 4px 0 0; background: var(--accent); min-height: 2px; transition: background .15s; }
+.sbc-bars button:hover > i, .sbc-bars button:focus-visible > i { background: var(--gold); }
+.sbc-bars button > small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sbc-bars button.zero > i { background: var(--line); }
+.sbc-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 12px; color: var(--muted); padding-top: 6px; }
+.sbc-note { margin-top: 10px; }
+@media (max-width: 600px) {
+  .sbc-bars button > small { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .sbc-pie svg { width: 180px; height: 180px; }
+}
