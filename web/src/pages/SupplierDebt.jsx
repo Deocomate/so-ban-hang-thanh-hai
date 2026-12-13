@@ -1,5 +1,4 @@
-// Tóm tắt công nợ ở đầu trang Sổ công nợ / Thanh Hải Xưởng: 4 ô (phát sinh, đã trả, còn nợ của hàng tháng đó, tổng còn nợ)
-// và dòng đối chiếu Nợ đầu kỳ + Phát sinh − Đã trả = Nợ cuối kỳ.
+// Tóm tắt công nợ ở đầu trang Sổ công nợ / Thanh Hải Xưởng: 4 ô (phát sinh, đã trả, còn nợ của hàng tháng đó, tổng còn nợ).
 // Phát sinh tháng = hàng nhập (gồm vận chuyển) − trả hàng + chi phí khác. Tiền trả cấn vào nợ cũ nhất trước (nợ năm trước, rồi tháng 1, 2…),
 // nên "còn nợ hàng tháng này" cập nhật cả khi trả sau tháng nhập.
 import React from 'react';
@@ -30,7 +29,7 @@ const chargeNote = (r) => [`Hàng nhập ${money(r.buy)}`, r.ret ? `trả hàng 
 export function DebtSummary({ debt, month, year }) {
   const { rows, openLeft, total } = debt;
   const y = rows.reduce((t, r) => ({ buy: t.buy + r.buy, ret: t.ret + r.ret, cost: t.cost + r.cost, charge: t.charge + r.charge, paid: t.paid + r.paid }), { buy: 0, ret: 0, cost: 0, charge: 0, paid: 0 });
-  const r = month ? rows[month - 1] : { ...y, opening: rows[0].opening, closing: total };
+  const r = month ? rows[month - 1] : y;
   const tag = month ? `T${month}` : `năm ${year}`;
   return (
     <section className="dbb-panel debt-sum">
@@ -41,12 +40,6 @@ export function DebtSummary({ debt, month, year }) {
           ? <Kpi label={`Còn nợ hàng ${tag}`} value={r.left} sub={r.charge > 0 ? `Đã cấn ${money(r.charge - r.left)} (tính đến nay)` : null} />
           : <Kpi label={`Nợ từ trước năm ${year}`} value={rows[0].opening} sub={rows[0].opening > 0 ? (openLeft ? `Còn ${money(openLeft)} chưa trả` : 'Đã trả hết') : null} />}
         <Kpi hero label="Tổng còn nợ" value={total} sub={`Đến hết ${year === Number(new Date().getFullYear()) ? 'hôm nay' : `năm ${year}`}, cả các tháng trước`} />
-      </div>
-      <div className="debt-roll">
-        <div><span>{month ? 'Nợ đầu tháng' : 'Nợ đầu năm'}</span><b>{money(r.opening)}</b></div>
-        <div><span>+ Phát sinh</span><b>{money(r.charge)}</b></div>
-        <div><span>− Đã trả</span><b className="good">{money(r.paid)}</b></div>
-        <div className="end"><span>= {month ? 'Nợ cuối tháng' : 'Còn nợ cuối năm'}</span><b>{money(r.closing)}</b></div>
       </div>
     </section>
   );
