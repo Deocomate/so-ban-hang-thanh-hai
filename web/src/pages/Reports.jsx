@@ -14,12 +14,13 @@ import { PnlReport } from './PnlReport.jsx';
 import { HoverCard } from '../components/HoverCard.jsx';
 import { useProgressDebts } from '../lib/kh-debts.js';
 import { DebtQuickPay, overdueDays, agingText } from './DebtQuickPay.jsx';
+import { SalesMonthReport } from './SalesMonth.jsx';
 
 // Danh mục báo cáo theo nhóm như menu Báo cáo: Lãi lỗ & tài chính → Bán hàng → Mua hàng & kho
 const REPORT_GROUPS = [
   { title: 'Lãi lỗ & tài chính', items: [{ v: 'pl', label: 'Lãi lỗ (P&L)' }, { v: 'exp', label: 'Chi phí', cost: true }, { v: 'debt', label: 'Công nợ' },
     { v: 'be', label: 'Hòa vốn & kịch bản giá', cost: true }, { v: 'brands', label: 'So sánh thương hiệu', cost: true }] },
-  { title: 'Bán hàng', items: [{ v: 'eod', label: 'Cuối ngày' }, { v: 'prod', label: 'Theo sản phẩm' }, { v: 'grp', label: 'Theo kênh / khách / nhóm' },
+  { title: 'Bán hàng', items: [{ v: 'thang', label: 'Báo cáo tháng' }, { v: 'prod', label: 'Theo sản phẩm' }, { v: 'grp', label: 'Theo kênh / khách / nhóm' },
     { v: 'orders', label: 'Đặt hàng' }, { v: 'staff', label: 'Nhân viên' }] },
   { title: 'Mua hàng & kho', items: [{ v: 'factory', label: 'Đơn đặt xưởng' }, { v: 'stock', label: 'Nhập – xuất – tồn' }] },
 ];
@@ -65,7 +66,7 @@ export function ReportsPage(nav) {
       </aside>
       <div className="lp-main">
       <h2 className="rp-title">{all.find((x) => x.v === tab)?.label}</h2>
-      {tab === 'eod' && <EndOfDayReport />}
+      {tab === 'thang' && <SalesMonthReport />}
       {tab === 'orders' && <OrdersReport />}
       {tab === 'staff' && <StaffReport />}
       {tab === 'pl' && <PnlReport onGo={setTab} />}
@@ -83,7 +84,7 @@ export function ReportsPage(nav) {
   );
 }
 
-// Cuối ngày: tóm tắt một ngày bán hàng, hàng bán, đơn mới, thu chi theo quỹ
+// Cuối ngày (mở từ menu bán hàng tại quầy): tóm tắt một ngày bán hàng, hàng bán, đơn mới, thu chi theo quỹ
 export function EndOfDayReport() {
   const { open, can } = useApp();
   const [d, setD] = useState(todayVN());

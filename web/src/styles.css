@@ -1889,3 +1889,12 @@ span.sbuy-st { cursor: default; display: inline-block; }
 /* Cột Tình trạng TT gọn: nhãn vừa chữ, không giãn hết ô */
 .sbuy-month .sbuy-stcol { width: 1%; }
 .sbuy-month select.sbuy-st, .sbuy-month span.sbuy-st { width: auto; min-width: 0; max-width: none; padding: 2px 10px; font-size: 12px; line-height: 1.5; height: auto; min-height: 0; }
+/* Ô Vận chuyển (Sổ công nợ, Báo cáo tháng): cước + đơn vị vận chuyển + đã trả cước chưa */
+.ship-cell { display: grid; gap: 4px; justify-items: end; }
+.ship-sub { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
+.ship-carrier { appearance: none; -webkit-appearance: none; width: auto; max-width: 150px; min-height: 0; height: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; text-overflow: ellipsis; }
+.ship-carrier.auto { color: var(--muted); border-style: dashed; }
+.ship-add { display: inline-flex; gap: 4px; align-items: center; }
+.ship-add input { width: 120px; padding: 2px 6px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; }
+select.sbuy-st, span.sbuy-st { width: auto; min-width: 0; padding: 2px 10px; font-size: 12px; line-height: 1.5; height: auto; min-height: 0; }
+.sbuy-st.none { background: var(--surface-2); color: var(--muted); border-color: var(--line); border-style: dashed; }

@@ -9,6 +9,7 @@ import { exportXlsx } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 import { SupplierExtras } from './SupplierExtras.jsx';
 import { DebtSummary, debtByMonth } from './SupplierDebt.jsx';
+import { StatusPill, ShipCell, PAY_ST } from '../components/StatusCells.jsx';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -157,27 +158,14 @@ function PayTable({ title, rows, lastPay }) {
 }
 
 // Ô "Tình trạng TT" của một lần nhập: chọn Đã TT / Chưa TT (lưu cố định). Chưa chọn thì hiện theo tự tính (tiền đã trả cấn vào lần nhập cũ trước).
-const PAY_ST = { da: 'Đã TT', chua: 'Chưa TT' };
 function PayStatusCell({ g, auto, canEdit }) {
-  const { run, busy } = useAction();
-  const [st, setSt] = useState(g.pay_status || null);
-  useEffect(() => setSt(g.pay_status || null), [g.pay_status]);
-  const cur = st || auto;
-  const tip = st ? 'Đã chọn tay' : 'Tự tính theo tiền đã trả (cấn vào lần nhập cũ trước) — chọn để ghi cố định';
-  if (!canEdit) return <span className={`sbuy-st ${cur}${st ? '' : ' auto'}`} title={tip}>{PAY_ST[cur]}</span>;
-  const save = async (v) => {
-    const next = v === 'auto' ? null : v; const prev = st; setSt(next);
-    if (!(await run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next }))) setSt(prev);
-  };
-  return (
-    <select className={`sbuy-st ${cur}${st ? '' : ' auto'}`} value={cur} disabled={busy} title={tip} aria-label="Tình trạng thanh toán"
-      onClick={(e) => e.stopPropagation()} onChange={(e) => save(e.target.value)}>
-      <option value="da">Đã TT</option>
-      <option value="chua">Chưa TT</option>
-      {st && <option value="auto">↺ Tự tính ({PAY_ST[auto]})</option>}
-    </select>
-  );
+  const { run } = useAction();
+  return <StatusPill value={g.pay_status} auto={auto} canEdit={canEdit} autoHint="Tự tính theo tiền đã trả (cấn vào lần nhập cũ trước)"
+    save={(next) => run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next })} />;
 }
+
+// Vận chuyển của lần nhập: lần giao thẳng cho khách lưu trên phiếu giao (dùng chung Báo cáo tháng), còn lại lưu trên phiếu nhập
+const shipTarget = (g) => (g.delivery_ids?.length ? { delivery_ids: g.delivery_ids } : { receipt_ids: g.receipt_ids });
 
 export function SupplierBuysPage() {
   const { open, can } = useApp();
@@ -219,7 +207,7 @@ export function SupplierBuysPage() {
   const firsts = rows.filter((r) => r.first);
   const shipTotal = firsts.reduce((t, r) => t + grp(r).ship, 0);
   const exRow = (l, i, ls) => (i === 0 || ls[i - 1].receipt_id !== l.receipt_id
-    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', '), g_st: PAY_ST[stOf(l)] }
+    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', '), g_st: PAY_ST[stOf(l)], g_carrier: grp(l).carrier || grp(l).carrier_auto || '', g_ship_paid: PAY_ST[grp(l).ship_paid || grp(l).ship_paid_auto] || '' }
     : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
@@ -260,7 +248,7 @@ export function SupplierBuysPage() {
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
     { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
-    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
+    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_carrier', label: 'Đơn vị VC', width: 16 }, { key: 'g_ship_paid', label: 'TT VC', width: 10 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_st', label: 'Tình trạng TT', width: 13 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
     { key: 'receipt_code', label: 'Phiếu nhập' }];
   const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
   const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
@@ -319,7 +307,7 @@ export function SupplierBuysPage() {
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
                 { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
                 { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
-                { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g', render: (r) => (r.first && grp(r).ship ? money(grp(r).ship) : '') },
+                { key: 'gs', label: 'Vận chuyển', className: 'sbuy-g ship-col', render: (r) => (r.first ? <ShipCell g={grp(r)} target={shipTarget(grp(r))} options={d.carrier_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
                 { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g sbuy-stcol nowrap', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
                 { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
