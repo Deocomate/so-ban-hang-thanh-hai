@@ -45,6 +45,7 @@ import * as backfillCategory from './backfill-category.js';
 import * as salesDocs from './sales-docs.js';
 import * as supplierExtras from './supplier-extras.js';
 import * as salesMonth from './sales-month.js';
+import * as purchaseMonth from './purchase-month.js';
 import * as supplierPays from './supplier-pays.js';
 
 const pick = (mod, names) => Object.fromEntries(names.map((n) => {
@@ -60,6 +61,7 @@ export const RPC = {
   ...pick(recurring, ['save_recurring', 'delete_recurring', 'run_recurring']),
   ...pick(supplierExtras, ['rpt_supplier_extras']),
   ...pick(salesMonth, ['rpt_sales_month', 'set_ship_info', 'set_sale_pay_status']),
+  ...pick(purchaseMonth, ['rpt_purchase_month']),
   ...pick(supplierPays, ['rpt_supplier_pays']),
   ...pick(receivables, ['supplier_ledger', 'supplier_debt_board', 'customer_ledger', 'preview_receipt', 'record_receipt', 'apply_prepaid']),
   ...pick(sales, ['save_sales_order', 'confirm_sales_order', 'update_order_info', 'set_delivery_date', 'update_delivery_info', 'cancel_sales_order', 'cancel_remaining', 'deliver', 'cancel_delivery', 'edit_delivery', 'sales_return', 'delete_sales_return', 'backfill_direct_receipts']),

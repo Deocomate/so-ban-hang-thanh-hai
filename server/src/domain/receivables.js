@@ -66,7 +66,7 @@ function ledgerEvents(book, cid) {
 }
 
 // Sổ công nợ nhà cung cấp: nợ cũ, nhập hàng, mua dịch vụ (+ nợ); trả hàng nhập, trả tiền (− nợ); NCC hoàn tiền (+). Số dư cuối = Mình còn nợ của v_suppliers.
-function supplierEvents(book, sid) {
+export function supplierEvents(book, sid) {
   const ev = [];
   for (const d of all(`select id, code, debt_date, amount, note, created_at from opening_debts where book_id = ? and party_type = 'ncc' and party_id = ?`, book, sid)) {
     ev.push({ key: 'od:' + d.id, type: 'no_cu', title: d.amount >= 0 ? 'Nợ cũ' : 'Điều chỉnh giảm nợ', date: d.debt_date, at: d.created_at, code: d.code, note: d.note || null, amount: d.amount });

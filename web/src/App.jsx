@@ -116,7 +116,7 @@ const MENU = [
       { id: 'bao-cao', sub: 'brands', label: 'So sánh thương hiệu', perm: 'xem_gia_von' }] },
     { title: 'Bán hàng', items: [{ id: 'bao-cao', sub: 'thang', label: 'Báo cáo tháng' }, { id: 'bao-cao', sub: 'prod', label: 'Theo sản phẩm' },
       { id: 'bao-cao', sub: 'grp', label: 'Theo kênh / khách / nhóm' }, { id: 'bao-cao', sub: 'orders', label: 'Đặt hàng' }, { id: 'bao-cao', sub: 'staff', label: 'Nhân viên' }] },
-    { title: 'Mua hàng & kho', items: [{ id: 'bao-cao', sub: 'factory', label: 'Đơn đặt xưởng' }, { id: 'bao-cao', sub: 'stock', label: 'Nhập – xuất – tồn' }] },
+    { title: 'Mua hàng & kho', items: [{ id: 'bao-cao', sub: 'mua-thang', label: 'Báo cáo tháng' }, { id: 'bao-cao', sub: 'factory', label: 'Đơn đặt xưởng' }, { id: 'bao-cao', sub: 'stock', label: 'Nhập – xuất – tồn' }] },
   ] },
   { label: 'Thuế & Kế toán', icon: 'tax', items: [{ id: 'thue', sub: 'tong', label: 'Tổng quan thuế' }, { id: 'thue', sub: 'vao', label: 'Hóa đơn đầu vào' }, { id: 'thue', sub: 'ra', label: 'Hóa đơn đầu ra' }, { id: 'thue', sub: 'so', label: 'Sổ sách & hồ sơ' }] },
 ];

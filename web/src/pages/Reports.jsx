@@ -15,14 +15,15 @@ import { HoverCard } from '../components/HoverCard.jsx';
 import { useProgressDebts } from '../lib/kh-debts.js';
 import { DebtQuickPay, overdueDays, agingText } from './DebtQuickPay.jsx';
 import { SalesMonthReport } from './SalesMonth.jsx';
+import { PurchaseMonthReport } from './PurchaseMonth.jsx';
 
 // Danh mục báo cáo theo nhóm như menu Báo cáo: Lãi lỗ & tài chính → Bán hàng → Mua hàng & kho
 const REPORT_GROUPS = [
   { title: 'Lãi lỗ & tài chính', items: [{ v: 'pl', label: 'Lãi lỗ (P&L)' }, { v: 'exp', label: 'Chi phí', cost: true }, { v: 'debt', label: 'Công nợ' },
     { v: 'be', label: 'Hòa vốn & kịch bản giá', cost: true }, { v: 'brands', label: 'So sánh thương hiệu', cost: true }] },
-  { title: 'Bán hàng', items: [{ v: 'thang', label: 'Báo cáo tháng' }, { v: 'prod', label: 'Theo sản phẩm' }, { v: 'grp', label: 'Theo kênh / khách / nhóm' },
+  { title: 'Bán hàng', items: [{ v: 'thang', label: 'Báo cáo tháng', title: 'Báo cáo tháng – Bán hàng' }, { v: 'prod', label: 'Theo sản phẩm' }, { v: 'grp', label: 'Theo kênh / khách / nhóm' },
     { v: 'orders', label: 'Đặt hàng' }, { v: 'staff', label: 'Nhân viên' }] },
-  { title: 'Mua hàng & kho', items: [{ v: 'factory', label: 'Đơn đặt xưởng' }, { v: 'stock', label: 'Nhập – xuất – tồn' }] },
+  { title: 'Mua hàng & kho', items: [{ v: 'mua-thang', label: 'Báo cáo tháng', title: 'Báo cáo tháng – Mua hàng' }, { v: 'factory', label: 'Đơn đặt xưởng' }, { v: 'stock', label: 'Nhập – xuất – tồn' }] },
 ];
 const PINS_KEY = 'gomsu.report.pins';
 const ORDER_KEY = 'gomsu.report.order';
@@ -65,8 +66,9 @@ export function ReportsPage(nav) {
         </nav>
       </aside>
       <div className="lp-main">
-      <h2 className="rp-title">{all.find((x) => x.v === tab)?.label}</h2>
+      <h2 className="rp-title">{all.find((x) => x.v === tab)?.title || all.find((x) => x.v === tab)?.label}</h2>
       {tab === 'thang' && <SalesMonthReport />}
+      {tab === 'mua-thang' && <PurchaseMonthReport />}
       {tab === 'orders' && <OrdersReport />}
       {tab === 'staff' && <StaffReport />}
       {tab === 'pl' && <PnlReport onGo={setTab} />}
