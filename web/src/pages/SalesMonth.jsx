@@ -43,7 +43,8 @@ export function SalesMonthReport() {
     return { goods: sum(ls), ship: ids.reduce((t, id) => t + g(id).ship, 0), ret: sum(rets), dels: ids.length,
       custs: new Set(fs.map((l) => l.customer_name)).size,
       debt: ids.reduce((t, id) => t + g(id).debt, 0), unpaid: ids.filter((id) => stOf(id) === 'chua').length,
-      shipOwe: ids.filter((id) => shipSt(id) === 'chua').reduce((t, id) => t + g(id).ship, 0) };
+      shipOwe: ids.filter((id) => shipSt(id) === 'chua').reduce((t, id) => t + g(id).ship, 0),
+      shipUnk: ids.filter((id) => g(id).ship > 0 && !shipSt(id)).length };
   };
   const byMonth = useMemo(() => MONTHS.map((m) => ({ key: m, month: m, lines: lines.filter((l) => mOf(l) === m), ...stat(lines.filter((l) => mOf(l) === m), (d?.returns || []).filter((r) => mOf(r) === m)) })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +100,7 @@ export function SalesMonthReport() {
         <section className="dbb-panel debt-sum">
           <div className="kpis kpis-4">
             <Kpi label={`Tiền hàng ${tag}`} value={s.goods} sub={`${fq(s.dels)} lần giao · ${fq(s.custs)} khách`} />
-            <Kpi label={`Vận chuyển ${tag}`} value={s.ship} sub={s.shipOwe ? `Chưa trả cước ${money(s.shipOwe)}` : s.ship ? 'Đã trả hết cước' : null} />
+            <Kpi label={`Vận chuyển ${tag}`} value={s.ship} sub={[s.shipOwe ? `Chưa trả cước ${money(s.shipOwe)}` : null, s.shipUnk ? `${fq(s.shipUnk)} lần giao chưa ghi TT cước` : null].filter(Boolean).join(' · ') || (s.ship ? 'Đã trả hết cước' : null)} />
             <Kpi label={`Khách trả hàng ${tag}`} value={s.ret} sub={rets.length ? `${new Set(rets.map((r) => r.return_id)).size} phiếu trả` : null} />
             <Kpi hero label={`Khách còn nợ ${tag}`} value={s.debt} sub={s.unpaid ? `${fq(s.unpaid)} lần giao Chưa TT` : 'Các lần giao đã thanh toán đủ'} />
           </div>
