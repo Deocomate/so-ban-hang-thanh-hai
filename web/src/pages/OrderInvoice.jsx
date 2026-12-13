@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
-import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, Icon, Select, Field, Note, useInline } from '../components/ui.jsx';
+import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, Icon, Select, Field, Note, Check, useInline } from '../components/ui.jsx';
 import { useSuppliers } from '../lib/lookups.js';
 import { ChannelSelect } from '../components/ChannelSelect.jsx';
 import { exportXlsx } from '../lib/excel.js';
@@ -159,51 +159,86 @@ export function OrderInvoiceDetail({ id, onClose }) {
   );
 }
 
-// Nút "Lập phiếu nhập hàng" ở chi tiết hóa đơn bán (hàng 100% nhập từ NCC): chọn nhà cung cấp → mở màn nhập hàng có sẵn đúng hàng, số lượng
-// của hóa đơn (trừ phần đã tự nhập từ đơn đặt NCC giao thẳng), giá nhập theo lần nhập gần nhất từ NCC đó (chưa có thì giá nhập gần nhất / giá vốn).
-// Hóa đơn đã có phiếu nhập thì nút thành "Phiếu nhập PN…" để mở phiếu đó, không lập trùng.
+// Nút "Lập phiếu nhập hàng" ở chi tiết hóa đơn bán (hàng 100% nhập từ NCC): chọn nhà cung cấp và hàng lấy từ NCC đó → mở màn nhập hàng có sẵn
+// đúng hàng, số lượng của hóa đơn (trừ phần đã tự nhập từ đơn đặt NCC giao thẳng và phần đã có phiếu nhập lập từ hóa đơn này), giá nhập theo
+// lần nhập gần nhất từ NCC đó (chưa có thì giá nhập gần nhất / giá vốn).
+// Một hóa đơn lấy hàng từ nhiều NCC: lập mỗi NCC một phiếu nhập; các phiếu đã lập hiện thành nút "Phiếu nhập PN…" để mở,
+// còn hàng chưa có phiếu nhập thì có thêm nút "Phiếu nhập NCC khác".
 export function PurchaseFromInvoice({ orderId, deliveryId, code, date, live }) {
   const { open, can, rpc, toast } = useApp();
   const [pick, setPick] = useState(false);
   const [sup, setSup] = useState('');
+  const [rows, setRows] = useState(null);   // hàng còn chưa có phiếu nhập: { product_id, sku, name, unit, qty, on }
   const [busy, setBusy] = useState(false);
   const ok = can('nhap_hang');
-  const pq = useQ('purchase_orders', deliveryId ? [['src_delivery_id', 'eq', deliveryId]] : [['src_order_id', 'eq', orderId]], 'created_at desc', 20, ok);
+  const pq = useQ('purchase_orders', deliveryId ? [['src_delivery_id', 'eq', deliveryId]] : [['src_order_id', 'eq', orderId]], 'created_at asc', 50, ok);
   const suppliers = useSuppliers();
   if (!ok) return null;
-  const made = (pq.data || []).find((x) => x.status !== 'huy');
-  if (made) return <Btn icon="import" onClick={() => open('po', { id: made.id })} title={`Phiếu nhập đã lập cho hóa đơn ${code}`}>Phiếu nhập {made.code}</Btn>;
-  if (!live || !pq.data) return null;
-  const go = async () => {
-    if (!sup) { toast('Chưa chọn nhà cung cấp', 'err'); return; }
+  const made = (pq.data || []).filter((x) => x.status !== 'huy');
+  const lines = (g) => (typeof g.lines === 'string' ? JSON.parse(g.lines) : g.lines || []);
+  // Hàng của hóa đơn (đơn vị cơ bản) còn chưa có phiếu nhập
+  const remaining = async () => {
+    const dls = deliveryId ? await rpc('q', { view: 'delivery_lines', filters: [['delivery_id', 'eq', deliveryId]], limit: 500 })
+      : await rpc('q', { view: 'delivery_lines', filters: [['order_id', 'eq', orderId]], limit: 2000 });
+    const dIds = [...new Set(dls.map((l) => l.delivery_id))];
+    const auto = dIds.length ? await rpc('q', { view: 'receipts', filters: [['delivery_id', 'in', dIds]], limit: 500 }) : [];
+    const pls = made.length ? await rpc('q', { view: 'purchase_order_lines', filters: [['po_id', 'in', made.map((x) => x.id)]], limit: 2000 }) : [];
+    const need = new Map();
+    for (const l of dls) {
+      const r = need.get(l.product_id) || { product_id: l.product_id, sku: l.sku, name: l.product_name, unit: l.unit, qty: 0, on: true };
+      r.qty += Number(l.qty || 0); need.set(l.product_id, r);
+    }
+    const minus = (pid, q) => { const r = need.get(pid); if (r) r.qty -= Number(q || 0); };
+    // Phần đã tự nhập từ đơn đặt NCC khi NCC giao thẳng (không tính phiếu nhập lập từ hóa đơn này, trừ riêng ở dưới)
+    const madeIds = new Set(made.map((x) => x.id));
+    for (const g of auto.filter((x) => !x.cancelled_at && !madeIds.has(x.po_id))) for (const l of lines(g)) minus(l.product_id, l.qty);
+    for (const l of pls) minus(l.product_id, l.eff_qty ?? l.qty);
+    return [...need.values()].filter((r) => r.qty > 1e-9);
+  };
+  const start = async () => {
     setBusy(true);
     try {
-      // Hàng của hóa đơn (đơn vị cơ bản); bỏ phần đã tự nhập từ đơn đặt NCC khi NCC giao thẳng
-      const dls = deliveryId ? await rpc('q', { view: 'delivery_lines', filters: [['delivery_id', 'eq', deliveryId]], limit: 500 })
-        : await rpc('q', { view: 'delivery_lines', filters: [['order_id', 'eq', orderId]], limit: 2000 });
-      const dIds = [...new Set(dls.map((l) => l.delivery_id))];
-      const auto = dIds.length ? await rpc('q', { view: 'receipts', filters: [['delivery_id', 'in', dIds]], limit: 500 }) : [];
-      const need = new Map();
-      for (const l of dls) need.set(l.product_id, (need.get(l.product_id) || 0) + Number(l.qty || 0));
-      for (const g of auto.filter((x) => !x.cancelled_at)) for (const l of (typeof g.lines === 'string' ? JSON.parse(g.lines) : g.lines || [])) need.set(l.product_id, (need.get(l.product_id) || 0) - Number(l.qty || 0));
+      const r = await remaining();
+      if (!r.length) { toast(`Hàng của hóa đơn ${code} đã có đủ phiếu nhập`, 'err'); return; }
+      setRows(r); setSup(''); setPick(true);
+    } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
+  };
+  const go = async () => {
+    if (!sup) { toast('Chưa chọn nhà cung cấp', 'err'); return; }
+    const chosen = rows.filter((r) => r.on);
+    if (!chosen.length) { toast('Chưa chọn hàng nào lấy từ nhà cung cấp này', 'err'); return; }
+    setBusy(true);
+    try {
       // Giá nhập gần nhất từ nhà cung cấp đã chọn
       const recs = await rpc('q', { view: 'receipts', filters: [['supplier_id', 'eq', sup]], order: 'receipt_date desc', limit: 300 });
       const price = new Map();
-      for (const g of recs.filter((x) => !x.cancelled_at)) for (const l of (typeof g.lines === 'string' ? JSON.parse(g.lines) : g.lines || [])) if (!price.has(l.product_id)) price.set(l.product_id, l.unit_cost);
-      const lines = [...need].filter(([, q]) => q > 1e-9).map(([product_id, qty]) => ({ product_id, qty, unit_cost: price.get(product_id) ?? null }));
-      if (!lines.length) { toast(`Hàng của hóa đơn ${code} đã có phiếu nhập từ đơn đặt NCC`, 'err'); return; }
+      for (const g of recs.filter((x) => !x.cancelled_at)) for (const l of lines(g)) if (!price.has(l.product_id)) price.set(l.product_id, l.unit_cost);
       setPick(false);
-      open('po-form', { mode: 'nhap', supplier_id: sup, lines, order_date: date, note: `Nhập hàng cho hóa đơn ${code}`,
+      open('po-form', { mode: 'nhap', supplier_id: sup, order_date: date, note: `Nhập hàng cho hóa đơn ${code}`,
+        lines: chosen.map((r) => ({ product_id: r.product_id, qty: r.qty, unit_cost: price.get(r.product_id) ?? null })),
         src_order_id: deliveryId ? null : orderId, src_delivery_id: deliveryId || null });
     } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   };
+  const many = made.length > 1;
   return <>
-    <Btn icon="import" onClick={() => setPick(true)} title="Lập phiếu nhập hàng từ nhà cung cấp với đúng hàng, số lượng của hóa đơn này">Lập phiếu nhập hàng</Btn>
-    {pick && <Modal title={`Lập phiếu nhập hàng cho hóa đơn ${code}`} size="sm" onClose={() => setPick(false)}
+    {made.map((x) => <Btn key={x.id} icon="import" onClick={() => open('po', { id: x.id })}
+      title={`Phiếu nhập đã lập cho hóa đơn ${code}${x.supplier_name ? ` — ${x.supplier_name}` : ''}`}>
+      Phiếu nhập {x.code}{many && x.supplier_name ? ` · ${x.supplier_name}` : ''}</Btn>)}
+    {live && pq.data && <Btn icon={made.length ? 'plus' : 'import'} busy={busy && !pick} onClick={start}
+      title={made.length ? 'Hóa đơn lấy hàng từ nhiều nhà cung cấp: lập thêm phiếu nhập cho phần hàng chưa có phiếu nhập' : 'Lập phiếu nhập hàng từ nhà cung cấp với đúng hàng, số lượng của hóa đơn này'}>
+      {made.length ? 'Phiếu nhập NCC khác' : 'Lập phiếu nhập hàng'}</Btn>}
+    {pick && rows && <Modal title={`Lập phiếu nhập hàng cho hóa đơn ${code}`} size="sm" onClose={() => setPick(false)}
       footer={<><Btn onClick={() => setPick(false)}>Bỏ qua</Btn><Btn kind="primary" busy={busy} onClick={go}>Tiếp tục</Btn></>}>
       <Field label="Nhà cung cấp"><Select value={sup} onChange={setSup} placeholder="Chọn nhà cung cấp" aria-label="Nhà cung cấp"
         options={(suppliers.data || []).map((x) => ({ value: x.id, label: `${x.name}${x.code ? ` (${x.code})` : ''}` }))} /></Field>
-      <Note>Màn nhập hàng mở ra với sẵn hàng và số lượng của hóa đơn {code}, giá nhập theo lần nhập gần nhất từ nhà cung cấp này. Kiểm tra lại rồi bấm Hoàn thành để nhập kho.</Note>
+      <Field label="Hàng lấy từ nhà cung cấp này">
+        <div style={{ display: 'grid', gap: 4 }}>
+          {rows.map((r, i) => <Check key={r.product_id} checked={r.on} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, on: v } : x)))}>
+            {r.sku} — {r.name} × {fq(r.qty)}{r.unit ? ` ${r.unit}` : ''}</Check>)}
+        </div>
+      </Field>
+      <Note>Hóa đơn lấy hàng từ nhiều nhà cung cấp: chỉ đánh dấu hàng của nhà cung cấp này, bấm Tiếp tục rồi Hoàn thành. Phần hàng còn lại
+        lập tiếp bằng nút "Phiếu nhập NCC khác". Giá nhập theo lần nhập gần nhất từ nhà cung cấp đã chọn — kiểm tra lại trước khi Hoàn thành.</Note>
     </Modal>}
   </>;
 }
