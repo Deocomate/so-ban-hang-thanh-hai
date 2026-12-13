@@ -51,8 +51,11 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
       : kpi(`Nợ từ trước năm ${year}`, dr[0].opening, dr[0].opening > 0 ? (openLeft ? `Còn ${money(openLeft)} chưa trả` : 'Đã trả hết') : null),
     kpi('Tổng còn nợ', total, 'Đến hết ngày xuất, cả các tháng trước', true),
   ]];
+  // Xuất theo tháng: bỏ hàng ô Phát sinh / Đã trả / Còn nợ hàng / Tổng còn nợ (chỉ để người dùng sổ xem trên trang) cho người đọc khỏi nhầm,
+  // chỉ giữ hàng đối chiếu nợ của riêng tháng đó
   if (month) {
     const m = dr[month - 1];
+    kpis.length = 0;
     kpis.push([kpi('Hàng nhập − Trả hàng', m.buy - m.ret), kpi('+ Chi phí khác', m.cost), kpi('− Đã trả', m.paid), { ...kpi('= Nợ cuối tháng', m.end), fillColor: '#f6d7b8' }]);
   }
   content.push({ table: { widths: ['*', '*', '*', '*'], body: kpis }, layout: { hLineWidth: () => 3, vLineWidth: () => 3, hLineColor: () => '#ffffff', vLineColor: () => '#ffffff', paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 } });
