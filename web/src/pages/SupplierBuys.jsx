@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { useApp, useRpcData, useAction } from '../lib/store.jsx';
 import { money, short, qty as fq, dmy, todayVN } from '../lib/format.js';
-import { exportXlsx } from '../lib/excel.js';
+import { exportXlsx, saveFile } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 import { SupplierExtras } from './SupplierExtras.jsx';
 import { DebtSummary, debtByMonth } from './SupplierDebt.jsx';
@@ -219,7 +219,7 @@ function MonthBars({ months, year, onPick }) {
 }
 
 export function SupplierBuysPage() {
-  const { open, can } = useApp();
+  const { open, can, toast } = useApp();
   const [edit, setEdit] = useState(null);
   const canEdit = can('nhap_hang');
   const today = todayVN();
@@ -313,6 +313,22 @@ export function SupplierBuysPage() {
     { name: 'Thanh toán', rows: pd?.pays || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'fund', label: 'Tài khoản', width: 18 }, { key: 'amount', label: 'Số tiền', width: 16 }, { key: 'paid', label: 'Thực trả', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
     ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines) }], columns: lineCols })),
   ]);
+  // Xuất PDF đúng tháng / cả năm đang xem (giống trang: tóm tắt công nợ, bảng nhập hàng hoặc công nợ 12 tháng, trả hàng, chi phí khác, thanh toán)
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const doPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const inP = (x) => inPeriod(x.day);
+      let lastRet = null;
+      const returns = (xq.data?.returns || []).filter(inP).map((x) => { const k = x.return_id || x.id; const first = k !== lastRet; lastRet = k; return { ...x, first }; });
+      const { supplierBuysPdf } = await import('../lib/docs/supplier-buys-pdf.js');
+      const blob = await supplierBuysPdf({ supName, year, month, today, debt, rows, grpTotal, byMonth, payRows, returns, costs: (xq.data?.costs || []).filter(inP),
+        stText: (r) => PAY_ST[stOf(r)], fundsText: (r) => fundsOf(grp(r)).join(', ') });
+      const name = `cong-no-${supName}-${month ? `T${pad(month)}-` : ''}${year}.pdf`;
+      if (await saveFile(name, blob)) toast(`Đã tải ${name}`);
+    } catch (e) { toast('Không tạo được PDF: ' + e.message, 'err'); } finally { setPdfBusy(false); }
+  };
+
 
   return (
     <div className="stack">
@@ -322,6 +338,7 @@ export function SupplierBuysPage() {
         <div className="row gap-s wrap">
           {supOpts.length > 1 && <Select value={d?.supplier_id || ''} onChange={pick} options={supOpts} style={{ minWidth: 240 }} />}
           <Select value={year} onChange={(v) => setYear(Number(v))} options={years} />
+          {d && <Btn icon="dl" busy={pdfBusy} disabled={!pd || !xq.data || bdLoading} onClick={doPdf}>Xuất PDF</Btn>}
           {d && <Btn icon="dl" onClick={doExport}>Xuất Excel</Btn>}
         </div>
       </div>

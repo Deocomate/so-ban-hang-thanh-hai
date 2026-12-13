@@ -1,0 +1,126 @@
+// Tệp PDF trang "Thanh Hải Xưởng" (công nợ NCC theo tháng): đúng tháng / cả năm đang xem —
+// ô tóm tắt công nợ, bảng nhập hàng (hoặc bảng công nợ 12 tháng), trả hàng, chi phí khác và bảng thanh toán. Giấy A4 ngang.
+import { money, qty, dmy } from '../format.js';
+import { pdfFromDef } from './pdf.js';
+
+const TEAL = '#115462';
+const ORANGE = '#e08a3c';
+const LINE = '#9aa5a8';
+const sum = (list, k = 'amount') => list.reduce((t, x) => t + (x[k] || 0), 0);
+const pad = (m) => String(m).padStart(2, '0');
+
+const th = (text, align = 'left') => ({ text, bold: true, color: '#ffffff', fillColor: TEAL, alignment: align });
+const num = (v, extra = {}) => ({ text: v, alignment: 'right', ...extra });
+const tableLayout = {
+  hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => LINE, vLineColor: () => LINE,
+  paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3,
+};
+// Thanh tiêu đề mỗi phần như trên trang (chữ trái, tổng phải)
+const bar = (title, value, color = ORANGE) => ({
+  table: { widths: ['*', 'auto'], body: [[{ text: title, bold: true, color: '#ffffff' }, { text: value, bold: true, color: '#ffffff', alignment: 'right' }]] },
+  layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => color, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4 },
+  margin: [0, 12, 0, 0],
+});
+const grid = (widths, head, body, foot) => ({
+  table: { headerRows: 1, widths, body: [head, ...body, ...(foot ? [foot.map((c) => (typeof c === 'object' ? { ...c, bold: true, fillColor: '#f1ece4' } : { text: c, bold: true, fillColor: '#f1ece4' }))] : [])], dontBreakRows: true },
+  layout: tableLayout,
+});
+const kpi = (label, value, sub, hero) => ({
+  stack: [{ text: label, fontSize: 9, color: hero ? '#ffffff' : '#555555' }, { text: money(value), fontSize: 14, bold: true, color: hero ? '#ffffff' : '#111111', margin: [0, 2, 0, 0] },
+    sub ? { text: sub, fontSize: 8, color: hero ? '#e6eef0' : '#666666', margin: [0, 2, 0, 0] } : ''],
+  fillColor: hero ? TEAL : '#f6f3ee',
+});
+const chargeNote = (r) => [`Hàng nhập ${money(r.buy)}`, r.ret ? `trả hàng −${money(r.ret)}` : null, r.cost ? `chi phí khác +${money(r.cost)}` : null].filter(Boolean).join(' · ');
+
+// month = 0: cả năm. rows: dòng nhập hàng tháng đang xem (đã có first). Trả về Blob PDF.
+export async function supplierBuysPdf({ supName, year, month, today, debt, rows, grpTotal, stText, fundsText, byMonth, payRows, returns, costs }) {
+  const content = [];
+  const tag = month ? `tháng ${month}/${year}` : `năm ${year}`;
+  content.push({ text: `${supName.toUpperCase()} — CÔNG NỢ ${tag.toUpperCase()}`, fontSize: 15, bold: true, color: TEAL });
+  content.push({ text: `Xuất ngày ${dmy(today)}`, fontSize: 9, color: '#777777', margin: [0, 2, 0, 8] });
+
+  // Ô tóm tắt công nợ
+  const { rows: dr, openLeft, total } = debt;
+  const y = dr.reduce((t, r) => ({ buy: t.buy + r.buy, ret: t.ret + r.ret, cost: t.cost + r.cost, charge: t.charge + r.charge, paid: t.paid + r.paid }), { buy: 0, ret: 0, cost: 0, charge: 0, paid: 0 });
+  const r = month ? dr[month - 1] : y;
+  const t = month ? `T${month}` : `năm ${year}`;
+  const kpis = [[
+    kpi(`Phát sinh ${t}`, r.charge, chargeNote(r)),
+    kpi(`Đã trả ${t}`, r.paid, month ? 'Gồm cả tiền trả cho hàng tháng trước' : 'Theo bảng Thanh toán'),
+    month ? kpi(`Còn nợ hàng ${t}`, r.left, r.charge > 0 ? `Đã cấn ${money(r.charge - r.left)} (tính đến nay)` : null)
+      : kpi(`Nợ từ trước năm ${year}`, dr[0].opening, dr[0].opening > 0 ? (openLeft ? `Còn ${money(openLeft)} chưa trả` : 'Đã trả hết') : null),
+    kpi('Tổng còn nợ', total, 'Đến hết ngày xuất, cả các tháng trước', true),
+  ]];
+  if (month) {
+    const m = dr[month - 1];
+    kpis.push([kpi('Nợ đầu tháng', m.opening), kpi('+ Phát sinh', m.charge), kpi('− Đã trả', m.paid), { ...kpi('= Nợ cuối tháng', m.closing), fillColor: '#f6d7b8' }]);
+  }
+  content.push({ table: { widths: ['*', '*', '*', '*'], body: kpis }, layout: { hLineWidth: () => 3, vLineWidth: () => 3, hLineColor: () => '#ffffff', vLineColor: () => '#ffffff', paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 } });
+
+  if (month) {
+    // Bảng nhập hàng trong tháng: ngày, khách chỉ ghi ở dòng đầu mỗi lần nhập (như bảng tính)
+    const lineTotal = sum(rows);
+    content.push(bar(`NHẬP HÀNG T${pad(month)}.${year}`, money(lineTotal)));
+    const body = rows.map((l, i) => {
+      const prev = rows[i - 1];
+      const showCust = l.first || (prev && prev.customer_name !== l.customer_name);
+      return [l.first ? dmy(l.day) : '', showCust ? { text: l.customer_name || '—', bold: !!l.customer_name } : '', l.product_name, l.unit || '',
+        num(qty(l.qty)), num(money(l.price)), num(money(l.amount)),
+        l.first ? num(money(grpTotal[l.receipt_id]), { bold: true }) : '', l.first ? stText(l) : '', l.first ? fundsText(l) : ''];
+    });
+    content.push(body.length
+      ? grid([50, 95, '*', 34, 48, 52, 64, 66, 60, 90],
+        [th('Ngày'), th('Khách hàng'), th('Tên hàng'), th('ĐVT'), th('Số lượng', 'right'), th('Đơn giá', 'right'), th('Thành tiền', 'right'), th('Tổng tiền', 'right'), th('Tình trạng TT'), th('Tiền về đâu')],
+        body, [{ text: `Tổng tháng ${month}`, colSpan: 6 }, {}, {}, {}, {}, {}, num(money(lineTotal)), num(money(lineTotal)), '', ''])
+      : { text: `Không nhập hàng trong tháng ${month}/${year}`, italics: true, color: '#777777', margin: [0, 6, 0, 0] });
+  } else {
+    // Bảng công nợ 12 tháng
+    const hasRet = dr.some((x) => x.ret); const hasCost = dr.some((x) => x.cost);
+    content.push(bar(`CÔNG NỢ 12 THÁNG NĂM ${year}`, money(total), TEAL));
+    const cols = [
+      { h: 'Tháng', w: '*', v: (x) => ({ text: `Tháng ${x.month}`, bold: true }), f: `Cả năm ${year}` },
+      { h: 'Lần nhập', w: 50, v: (x) => num(x.receipts ? qty(x.receipts) : '—'), f: num(qty(sum(byMonth, 'receipts'))) },
+      { h: 'Hàng nhập (gồm VC)', w: 90, v: (x) => num(x.buy ? money(x.buy) : '—'), f: num(money(sum(dr, 'buy'))) },
+      ...(hasRet ? [{ h: 'Trả hàng', w: 75, v: (x) => num(x.ret ? `−${money(x.ret)}` : '—'), f: num(`−${money(sum(dr, 'ret'))}`) }] : []),
+      ...(hasCost ? [{ h: 'Chi phí khác', w: 75, v: (x) => num(x.cost ? money(x.cost) : '—'), f: num(money(sum(dr, 'cost'))) }] : []),
+      { h: 'Đã trả trong tháng', w: 90, v: (x) => num(x.paid ? money(x.paid) : '—'), f: num(money(sum(dr, 'paid'))) },
+      { h: 'Còn nợ hàng tháng này', w: 100, v: (x) => num(x.charge > 0 ? (x.left ? money(x.left) : 'Đã trả đủ') : '—', { color: x.left ? '#c0392b' : undefined }), f: num(money(sum(dr, 'left'))) },
+      { h: 'Nợ cuối tháng', w: 90, v: (x) => num(money(x.closing), { bold: true }), f: num(money(sum(dr, 'closing'))) },
+    ];
+    content.push(grid(cols.map((c) => c.w), cols.map((c, i) => th(c.h, i ? 'right' : 'left')), dr.map((x) => cols.map((c) => c.v(x))), cols.map((c) => c.f)));
+  }
+
+  // Trả hàng và chi phí khác trong kỳ (chỉ in khi có)
+  if (returns.length) {
+    content.push(bar(`TRẢ HÀNG ${tag.toUpperCase()}`, `−${money(sum(returns))}`, TEAL));
+    content.push(grid([55, 80, '*', 40, 60, 70, 80],
+      [th('Ngày'), th('Phiếu trả'), th('Tên hàng'), th('ĐVT'), th('Số lượng', 'right'), th('Đơn giá', 'right'), th('Thành tiền', 'right')],
+      returns.map((x) => [x.first === false ? '' : dmy(x.day), x.first === false ? '' : x.code || '', x.product_name || '', x.unit || '', num(x.qty ? qty(x.qty) : ''), num(x.price ? money(x.price) : ''), num(money(x.amount))]),
+      ['Tổng', '', '', '', '', '', num(money(sum(returns)))]));
+  }
+  if (costs.length) {
+    content.push(bar(`CHI PHÍ KHÁC ${tag.toUpperCase()}`, money(sum(costs)), TEAL));
+    content.push(grid([55, '*', 90, 90],
+      [th('Ngày'), th('Nội dung'), th('Mã phiếu'), th('Số tiền', 'right')],
+      costs.map((x) => [dmy(x.day), x.description || x.category || '', x.code || '', num(money(x.amount), { bold: true })]),
+      ['Tổng', '', '', num(money(sum(costs)))]));
+  }
+
+  // Thanh toán trong kỳ
+  const paid = sum(payRows, 'paid');
+  content.push(bar(month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`, money(paid)));
+  content.push(payRows.length
+    ? grid([55, 110, 85, 85, '*'],
+      [th('Ngày'), th('Tài khoản'), th('Số tiền', 'right'), th('Thực trả', 'right'), th('Ghi chú')],
+      payRows.map((p) => [dmy(p.day), p.fund || '', num(money(p.amount)), num(money(p.paid), { bold: true }), p.auto ? { text: [p.note || '', { text: `${p.note ? ' · ' : ''}Tự tính theo nơi nhận tiền của khách`, italics: true, color: '#777777' }] } : (p.note || '')]),
+      ['Tổng', '', num(money(sum(payRows))), num(money(paid)), ''])
+    : { text: 'Chưa có khoản trả tiền xưởng', italics: true, color: '#777777', margin: [0, 6, 0, 0] });
+  content.push({ text: 'Tiền vào TK Công ty tính thực trả sau trừ 8%; tiền vào TK Công ty và tiền mặt Mẹ mặc định là đã trả xưởng.', fontSize: 8, color: '#777777', margin: [0, 4, 0, 0] });
+
+  return pdfFromDef({
+    pageSize: 'A4', pageOrientation: 'landscape', pageMargins: [28, 28, 28, 36], content,
+    info: { title: `${supName} – công nợ ${tag}`, creator: 'Sổ bán hàng gốm sứ' },
+    defaultStyle: { font: 'Arimo', fontSize: 9, lineHeight: 1.1 },
+    footer: (page, n) => ({ columns: [{ text: `${supName} · công nợ ${tag}`, fontSize: 8, color: '#777777' }, { text: `Trang ${page}/${n}`, alignment: 'right', fontSize: 8, color: '#777777' }], margin: [28, 10, 28, 0] }),
+  });
+}
