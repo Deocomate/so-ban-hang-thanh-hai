@@ -396,7 +396,13 @@ export async function pdfFromDef(def, layouts = {}) {
   if (!pdfMakeP) pdfMakeP = import('pdfmake/build/pdfmake').then((m) => m.default || m);
   const [pdfMake, a, t] = await Promise.all([pdfMakeP, fontVfs('Arimo'), fontVfs('Tinos')]);
   return new Promise((resolve, reject) => {
-    try { pdfMake.createPdf(def, { ...LAYOUTS, ...layouts }, { Arimo: a.def, Tinos: t.def }, { ...a.vfs, ...t.vfs }).getBlob((b) => resolve(b)); } catch (e) { reject(e); }
+    try {
+      const d = pdfMake.createPdf(def, { ...LAYOUTS, ...layouts }, { Arimo: a.def, Tinos: t.def }, { ...a.vfs, ...t.vfs });
+      // Phông đã nằm sẵn trong vfs nên dựng tài liệu đồng bộ được: lỗi cấu trúc ném ra ngay (vào catch) thay vì nằm trong
+      // promise riêng của pdfmake — khi đó getBlob không bao giờ gọi lại và nút xuất PDF quay mãi
+      if (!def.images && typeof d._createDoc === 'function' && typeof d._flushDoc === 'function') d._flushDoc(d._createDoc(), (buf) => resolve(d._bufferToBlob(buf)));
+      else d.getBlob((b) => resolve(b));
+    } catch (e) { reject(e instanceof Error ? e : new Error(String(e))); }
   });
 }
 

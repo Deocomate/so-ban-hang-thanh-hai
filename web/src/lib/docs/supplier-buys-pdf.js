@@ -22,7 +22,7 @@ const bar = (title, value, color = ORANGE) => ({
   margin: [0, 12, 0, 0],
 });
 const grid = (widths, head, body, foot) => ({
-  table: { headerRows: 1, widths, body: [head, ...body, ...(foot ? [foot.map((c) => (typeof c === 'object' ? { ...c, bold: true, fillColor: '#f1ece4' } : { text: c, bold: true, fillColor: '#f1ece4' }))] : [])], dontBreakRows: true },
+  table: { headerRows: 1, widths, body: [head, ...body, ...(foot ? [foot.map((c) => (c && typeof c === 'object' ? { text: '', ...c, bold: true, fillColor: '#f1ece4' } : { text: c, bold: true, fillColor: '#f1ece4' }))] : [])], dontBreakRows: true },
   layout: tableLayout,
 });
 const kpi = (label, value, sub, hero) => ({
@@ -71,7 +71,7 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
     content.push(body.length
       ? grid([50, 95, '*', 34, 48, 52, 64, 66, 60, 90],
         [th('Ngày'), th('Khách hàng'), th('Tên hàng'), th('ĐVT'), th('Số lượng', 'right'), th('Đơn giá', 'right'), th('Thành tiền', 'right'), th('Tổng tiền', 'right'), th('Tình trạng TT'), th('Tiền về đâu')],
-        body, [{ text: `Tổng tháng ${month}`, colSpan: 6 }, {}, {}, {}, {}, {}, num(money(lineTotal)), num(money(lineTotal)), '', ''])
+        body, [{ text: `Tổng tháng ${month}`, colSpan: 6 }, '', '', '', '', '', num(money(lineTotal)), num(money(lineTotal)), '', ''])
       : { text: `Không nhập hàng trong tháng ${month}/${year}`, italics: true, color: '#777777', margin: [0, 6, 0, 0] });
   } else {
     // Bảng công nợ 12 tháng
