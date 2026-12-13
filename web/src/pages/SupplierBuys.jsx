@@ -326,7 +326,7 @@ export function SupplierBuysPage() {
                 { key: 'e', label: 'Nợ cuối tháng', align: 'right', render: (r) => <b>{money(r.closing)}</b> },
               ]}
               foot={{ m: <b>Cả năm {year}</b>, r: <b>{fq(sum(byMonth, 'receipts'))}</b>, b: <b>{money(sum(debt.rows, 'buy'))}</b>, rt: <b>−{money(sum(debt.rows, 'ret'))}</b>, ct: <b>{money(sum(debt.rows, 'cost'))}</b>,
-                p: <b>{money(sum(debt.rows, 'paid'))}</b>, l: <b className="bad">{money(sum(debt.rows, 'left'))}</b>, e: <b>{money(debt.total)}</b> }} />
+                p: <b>{money(sum(debt.rows, 'paid'))}</b>, l: <b className="bad">{money(sum(debt.rows, 'left'))}</b>, e: <b>{money(sum(debt.rows, 'closing'))}</b> }} />
           </Section>
           <div className="dbb-grid">
             <section className="dbb-panel">
