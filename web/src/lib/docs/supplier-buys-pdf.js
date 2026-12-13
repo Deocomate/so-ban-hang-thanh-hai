@@ -16,7 +16,8 @@ const tableLayout = {
   paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3,
 };
 // Thanh tiêu đề mỗi phần như trên trang (chữ trái, tổng phải)
-const bar = (title, value, color = ORANGE) => ({
+const bar = (title, value, color = ORANGE, newPage = false) => ({
+  ...(newPage ? { pageBreak: 'before' } : {}),
   table: { widths: ['*', 'auto'], body: [[{ text: title, bold: true, color: '#ffffff' }, { text: value, bold: true, color: '#ffffff', alignment: 'right' }]] },
   layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => color, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4 },
   margin: [0, 12, 0, 0],
@@ -93,16 +94,17 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
     content.push(grid(cols.map((c) => c.w), cols.map((c, i) => th(c.h, i ? 'right' : 'left')), dr.map((x) => cols.map((c) => c.v(x))), cols.map((c) => c.f)));
   }
 
-  // Trả hàng và chi phí khác trong kỳ (chỉ in khi có)
+  // Trả hàng và chi phí khác trong kỳ (chỉ in khi có), thanh màu cam; xuất cả năm thì mỗi mục (cả thanh toán) sang trang mới cho dễ nhìn
+  const newPage = !month;
   if (returns.length) {
-    content.push(bar(`TRẢ HÀNG ${tag.toUpperCase()}`, `−${money(sum(returns))}`, TEAL));
+    content.push(bar(`TRẢ HÀNG ${tag.toUpperCase()}`, `−${money(sum(returns))}`, ORANGE, newPage));
     content.push(grid([55, 80, '*', 40, 60, 70, 80],
       [th('Ngày'), th('Phiếu trả'), th('Tên hàng'), th('ĐVT'), th('Số lượng', 'right'), th('Đơn giá', 'right'), th('Thành tiền', 'right')],
       returns.map((x) => [x.first === false ? '' : dmy(x.day), x.first === false ? '' : x.code || '', x.product_name || '', x.unit || '', num(x.qty ? qty(x.qty) : ''), num(x.price ? money(x.price) : ''), num(money(x.amount))]),
       ['Tổng', '', '', '', '', '', num(money(sum(returns)))]));
   }
   if (costs.length) {
-    content.push(bar(`CHI PHÍ KHÁC ${tag.toUpperCase()}`, money(sum(costs)), TEAL));
+    content.push(bar(`CHI PHÍ KHÁC ${tag.toUpperCase()}`, money(sum(costs)), ORANGE, newPage));
     content.push(grid([55, '*', 90, 90],
       [th('Ngày'), th('Nội dung'), th('Mã phiếu'), th('Số tiền', 'right')],
       costs.map((x) => [dmy(x.day), x.description || x.category || '', x.code || '', num(money(x.amount), { bold: true })]),
@@ -111,7 +113,7 @@ export async function supplierBuysPdf({ supName, year, month, today, debt, rows,
 
   // Thanh toán trong kỳ
   const paid = sum(payRows, 'paid');
-  content.push(bar(month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`, money(paid)));
+  content.push(bar(month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`, money(paid), ORANGE, newPage));
   content.push(payRows.length
     ? grid([55, 110, 85, 85, '*'],
       [th('Ngày'), th('Tài khoản'), th('Số tiền', 'right'), th('Thực trả', 'right'), th('Ghi chú')],
