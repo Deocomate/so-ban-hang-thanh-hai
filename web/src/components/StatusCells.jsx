@@ -104,7 +104,6 @@ export function OptionPill({ value, auto, options, save, canEdit, autoHint = 'T�
     <select className={cls} value={cur || ''} title={tip} aria-label={label} onClick={stop} onChange={(e) => pick(e.target.value)}>
       {!cur && <option value="">Chọn</option>}
       {list.map((o) => <option key={o} value={o}>{o}</option>)}
-      {v && <option value="__auto">↺ Bỏ chọn{auto ? ` (tự tính: ${auto})` : ''}</option>}
     </select>
   );
 }
