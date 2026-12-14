@@ -1,6 +1,6 @@
-// Chi phí định kỳ hằng tháng: lịch ngày 1–31, kéo thẻ sang ngày khác để đổi ngày ghi, kéo mẫu nhanh (thuê nhà, Claude AI…) vào 1 ngày để tạo.
+// Chi phí định kỳ hằng tháng: danh sách gom theo ngày ghi (chỉ hiện ngày có khoản chi), dải ngày 1–31 để nhảy nhanh, đổi ngày ngay trên từng dòng.
 import React, { useEffect, useMemo, useState } from 'react';
-import { GripVertical, Play, Pause } from 'lucide-react';
+import { Play, Pause } from 'lucide-react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, dmy, todayVN, short } from '../lib/format.js';
 import { useFunds } from '../lib/lookups.js';
@@ -8,7 +8,7 @@ import { cats, GROUP_COLORS } from '../lib/expenseCats.js';
 import { BrandSplit, SplitMini } from '../components/BrandSplit.jsx';
 import { Btn, Pill, Field, Input, Select, NumInput, Check, ErrorBox, Note, Modal, ConfirmBtn, Loading } from '../components/ui.jsx';
 
-// Mẫu nhanh: kéo vào lịch hoặc bấm để tạo
+// Mẫu nhanh: bấm để mở sẵn biểu mẫu
 const PRESETS = [
   { name: 'Thuê nhà / cửa hàng', category: 'Thuê nhà / cửa hàng', day: 1 },
   { name: 'Claude AI', category: 'Phần mềm, ứng dụng', day: 1 },
@@ -22,33 +22,33 @@ const PRESETS = [
 const dayLabel = (d) => (d >= 31 ? 'cuối tháng' : `ngày ${d}`);
 const monthLabel = (m) => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '');
 const groupIdx = (tree, g) => Math.max(0, tree.findIndex((x) => x.group === g));
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const norm = (s) => String(s || '').trim().toLowerCase();
 
 export function RecurringPanel() {
   const { open, can, settings } = useApp();
   const tree = cats(settings);
   const q = useQ('expense_recurring', [], 'day', 500);
   const { run, busy } = useAction();
-  const [hover, setHover] = useState(null);
   const edit = can('chi_phi');
   const list = q.data || [];
   const live = list.filter((r) => r.active);
   const perMonth = live.reduce((s, r) => s + r.amount, 0);
   const next = live.filter((r) => r.next_date).sort((a, b) => a.next_date.localeCompare(b.next_date))[0];
   const today = Number(todayVN().slice(8, 10));
-  const byDay = useMemo(() => {
-    const m = {}; for (const r of list) (m[Math.min(r.day, 31)] ||= []).push(r); return m;
+  // Gom theo ngày ghi — chỉ những ngày có khoản chi mới hiện
+  const days = useMemo(() => {
+    const m = {};
+    for (const r of list) (m[Math.min(r.day, 31)] ||= []).push(r);
+    return Object.keys(m).map(Number).sort((a, b) => a - b).map((d) => ({
+      day: d, items: [...m[d]].sort((a, b) => b.active - a.active || b.amount - a.amount),
+      sum: m[d].filter((r) => r.active).reduce((s, r) => s + r.amount, 0),
+    }));
   }, [list]);
-
-  const move = (id, day) => {
-    const r = list.find((x) => x.id === id);
-    if (r && r.day !== day) run('save_recurring', { id, day }, `Đã dời “${r.name}” sang ${dayLabel(day)} hằng tháng`);
-  };
-  const onDrop = (day) => (e) => {
-    e.preventDefault(); setHover(null);
-    const id = e.dataTransfer.getData('text/rec-id'); const preset = e.dataTransfer.getData('text/rec-preset');
-    if (id) move(id, day);
-    else if (preset) open('recurring', { preset: { ...JSON.parse(preset), day } });
-  };
+  const byDay = Object.fromEntries(days.map((x) => [x.day, x]));
+  const presets = PRESETS.filter((p) => !list.some((r) => norm(r.name) === norm(p.name)));
+  const jump = (d) => document.getElementById(`rec-d${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const move = (r, day) => { if (r.day !== day) run('save_recurring', { id: r.id, day }, `Đã dời “${r.name}” sang ${dayLabel(day)} hằng tháng`); };
 
   return (
     <div className="stack">
@@ -59,59 +59,54 @@ export function RecurringPanel() {
       </div>
       <Note>Mỗi tháng đến ngày hẹn, phần mềm tự ghi 1 khoản chi phí (và tự lập phiếu chi nếu chọn quỹ trả). Ngày 29–31 ở tháng ngắn hơn sẽ ghi vào ngày cuối tháng.</Note>
       <ErrorBox error={q.error} />
-      <div className="rec-wrap">
-        {edit && <aside className="rec-presets">
-          <div className="field-label">Mẫu nhanh — kéo vào 1 ngày trên lịch</div>
-          {PRESETS.map((p) => (
-            <button key={p.name} type="button" className="rec-preset" draggable
-              onDragStart={(e) => { e.dataTransfer.setData('text/rec-preset', JSON.stringify(p)); e.dataTransfer.effectAllowed = 'copy'; }}
-              onClick={() => open('recurring', { preset: p })}>
-              <GripVertical size={14} /><span>{p.name}</span>
-            </button>))}
-          <Btn kind="primary" icon="plus" onClick={() => open('recurring', {})}>Khoản định kỳ mới</Btn>
-        </aside>}
-        <div className="rec-cal" role="grid" aria-label="Lịch ghi chi phí hằng tháng">
-          {q.loading && !q.data ? <Loading /> : Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-            const items = byDay[d] || []; const sum = items.filter((r) => r.active).reduce((s, r) => s + r.amount, 0);
-            return (
-              <div key={d} role="gridcell" className={`rec-day${d === today ? ' today' : ''}${hover === d ? ' over' : ''}`}
-                onDragOver={(e) => { if (!edit) return; e.preventDefault(); if (hover !== d) setHover(d); }}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(null); }} onDrop={onDrop(d)}
-                onDoubleClick={() => edit && open('recurring', { preset: { day: d } })}>
-                <div className="rec-day-head"><b>{d === 31 ? '31 · cuối' : d}</b>{sum > 0 && <small>{short(sum)}</small>}</div>
+      {edit && presets.length > 0 && <div className="rec-quick">
+        <span className="field-label">Thêm nhanh</span>
+        {presets.map((p) => <button key={p.name} type="button" className="chip" onClick={() => open('recurring', { preset: p })}>+ {p.name}</button>)}
+      </div>}
+      {q.loading && !q.data ? <Loading /> : list.length === 0 ? (
+        <div className="rec-empty">Chưa có khoản chi định kỳ nào. Bấm một mục ở “Thêm nhanh” hoặc “Khoản định kỳ mới” để bắt đầu.</div>
+      ) : <>
+        <div className="rec-strip" aria-label="Các ngày ghi trong tháng">
+          {DAYS.map((d) => (
+            <button key={d} type="button" disabled={!byDay[d]} onClick={() => jump(d)}
+              className={`rec-sd${byDay[d] ? ' has' : ''}${d === today ? ' today' : ''}`}
+              title={byDay[d] ? `${dayLabel(d)}: ${byDay[d].items.length} khoản · ${money(byDay[d].sum)}` : dayLabel(d)}>{d === 31 ? 'Cuối' : d}</button>))}
+        </div>
+        <div className="rec-days">
+          {days.map(({ day, items, sum }) => (
+            <section key={day} id={`rec-d${day}`} className={`rec-group${day === today ? ' today' : ''}`}>
+              <div className="rec-date">
+                <span className="rec-date-num">{day === 31 ? 'Cuối' : day}</span>
+                <span className="rec-date-sub">{day === 31 ? 'tháng' : 'hằng tháng'}</span>
+                <span className="rec-date-sum">{money(sum)}</span>
+                <span className="rec-date-sub">{items.length} khoản</span>
+              </div>
+              <div className="rec-items">
                 {items.map((r) => (
-                  <div key={r.id} className={`rec-card${r.active ? '' : ' off'}`} draggable={edit}
-                    style={{ '--gc': GROUP_COLORS[groupIdx(tree, r.expense_group) % GROUP_COLORS.length] }}
-                    onDragStart={(e) => { e.dataTransfer.setData('text/rec-id', r.id); e.dataTransfer.effectAllowed = 'move'; }}
-                    onClick={() => open('recurring', { id: r.id })} title={`${r.name} · ${money(r.amount)} — kéo sang ngày khác để đổi ngày ghi`}>
-                    <span className="rec-card-name">{r.name}</span>
-                    <span className="rec-card-amt">{short(r.amount)}</span>
-                    <SplitMini split={r.split} />
+                  <div key={r.id} className={`rec-item${r.active ? '' : ' off'}`} style={{ '--gc': GROUP_COLORS[groupIdx(tree, r.expense_group) % GROUP_COLORS.length] }}>
+                    <div className="rec-item-main" onClick={() => open('recurring', { id: r.id })}>
+                      <div className="cell-main">{r.name}</div>
+                      <div className="cell-sub">{r.expense_group} · {r.category} · từ {monthLabel(r.start_month)}{r.end_month ? ` đến ${monthLabel(r.end_month)}` : ''} · đã ghi {r.runs} kỳ</div>
+                      {r.split?.length > 0 && <SplitMini split={r.split} />}
+                    </div>
+                    <div className="rec-item-meta">
+                      {r.fund_name ? <Pill tone="good">Tự chi từ {r.fund_name}</Pill> : <Pill tone="warn">Ghi nợ, trả sau</Pill>}
+                      {!r.active ? <Pill tone="mute">Tạm dừng</Pill> : r.next_date ? <span className="muted small">Kỳ tới {dmy(r.next_date)}</span> : <Pill tone="mute">Đã hết hạn</Pill>}
+                    </div>
+                    <div className="rec-item-amt">{money(r.amount)}</div>
+                    {edit && <div className="rec-item-act">
+                      <select className="inp rec-move" value={Math.min(r.day, 31)} title="Đổi ngày ghi hằng tháng" onChange={(e) => move(r, Number(e.target.value))}>
+                        {DAYS.map((d) => <option key={d} value={d}>{d === 31 ? 'Cuối tháng' : `Ngày ${d}`}</option>)}
+                      </select>
+                      <Btn small title={r.active ? 'Tạm dừng' : 'Chạy lại'} onClick={() => run('save_recurring', { id: r.id, active: r.active ? 0 : 1 }, r.active ? 'Đã tạm dừng' : 'Đã chạy lại')}>{r.active ? <Pause size={14} /> : <Play size={14} />}</Btn>
+                      {r.active && r.next_month === todayVN().slice(0, 7) && <Btn small busy={busy} onClick={() => run('run_recurring', { id: r.id, now: true }, (x) => `Đã ghi ${x.created.join(', ')}`)}>Ghi ngay</Btn>}
+                      <Btn small onClick={() => open('recurring', { id: r.id })}>Sửa</Btn>
+                    </div>}
                   </div>))}
               </div>
-            );
-          })}
+            </section>))}
         </div>
-      </div>
-      {list.length > 0 && <div className="table-wrap">
-        <table className="tbl">
-          <thead><tr><th>Khoản định kỳ</th><th>Ngày ghi</th><th>Thời gian</th><th>Trả tiền</th><th>Kỳ tới</th><th className="r">Mỗi kỳ</th><th /></tr></thead>
-          <tbody>{list.map((r) => (
-            <tr key={r.id} className={r.active ? '' : 'row-void'}>
-              <td><div className="cell-main">{r.name}</div><div className="cell-sub">{r.expense_group} · {r.category}</div>{r.split?.length > 0 && <SplitMini split={r.split} />}</td>
-              <td>{dayLabel(r.day)}</td>
-              <td>từ {monthLabel(r.start_month)}{r.end_month ? ` đến ${monthLabel(r.end_month)}` : ''}<div className="cell-sub">đã ghi {r.runs} kỳ · {money(r.total)}</div></td>
-              <td>{r.fund_name ? <Pill tone="good">Tự chi từ {r.fund_name}</Pill> : <Pill tone="warn">Ghi nợ, trả sau</Pill>}</td>
-              <td>{!r.active ? <Pill tone="mute">Tạm dừng</Pill> : r.next_date ? dmy(r.next_date) : <Pill tone="mute">Đã hết hạn</Pill>}</td>
-              <td className="r">{money(r.amount)}</td>
-              <td>{edit && <div className="row gap-s">
-                <Btn small onClick={() => run('save_recurring', { id: r.id, active: r.active ? 0 : 1 }, r.active ? 'Đã tạm dừng' : 'Đã chạy lại')}>{r.active ? <Pause size={14} /> : <Play size={14} />}</Btn>
-                {r.active && r.next_month === todayVN().slice(0, 7) && <Btn small busy={busy} onClick={() => run('run_recurring', { id: r.id, now: true }, (x) => `Đã ghi ${x.created.join(', ')}`)}>Ghi ngay</Btn>}
-                <Btn small onClick={() => open('recurring', { id: r.id })}>Sửa</Btn>
-              </div>}</td>
-            </tr>))}</tbody>
-        </table>
-      </div>}
+      </>}
     </div>
   );
 }

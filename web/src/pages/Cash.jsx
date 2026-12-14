@@ -468,7 +468,7 @@ export function ExpensesPage(nav) {
           </FilterBox>
         </>}
         {tab === 'list' && <TimeFilter filter={time} />}
-        {tab === 'dinh-ky' && <div className="muted small">Các khoản chi lặp lại hằng tháng: thuê nhà, phần mềm AI, internet, lương… Kéo thẻ trên lịch để đổi ngày ghi.</div>}
+        {tab === 'dinh-ky' && <div className="muted small">Các khoản chi lặp lại hằng tháng: thuê nhà, phần mềm AI, internet, lương… Gom theo ngày ghi; đổi ngày ngay trên từng dòng.</div>}
       </>}
       actions={tab === 'list' ? null : <>
         {can('chi_phi') && (tab === 'dinh-ky' ? <Btn kind="primary" icon="plus" onClick={() => open('recurring', {})}>Khoản định kỳ mới</Btn>
