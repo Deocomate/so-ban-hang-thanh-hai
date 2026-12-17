@@ -4,7 +4,7 @@
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
 import { addDays } from '../format.js';
 import { invoiceMoney } from '../pay-term.js';
-import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, DDH_CN_GIAO_NHAN, DDH_CN_THANH_TOAN, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound, orderAdvance } from './model.js';
+import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, DDH_CN_GIAO_NHAN, DDH_CN_THANH_TOAN, cnTerms, cnTimeLine, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound, orderAdvance } from './model.js';
 import { quoteGrid } from './quote-table.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
@@ -322,7 +322,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
     const P10 = 'font-size:10pt; line-height:1.4'; const addr = String(info.recv_address || c.address || o.customer_address || '').trim();
     const bank = String(prof.bank_line || '').trim();
     Object.assign(v, { Phi_Van_Chuyen: ship > 0 ? N(ship) : '', Da_Thanh_Toan: paid > 0 ? N(paid) : '',
-      Dieu_Khoan_Giao_Nhan: ddhTerms([`- Địa chỉ nhận hàng: ${addr}`, ...String(info.cn_giao_nhan ?? DDH_CN_GIAO_NHAN).split('\n')], P10),
+      Dieu_Khoan_Giao_Nhan: ddhTerms([`- Địa chỉ nhận hàng: ${addr}`, ...cnTerms(info).rest.split('\n'), cnTimeLine(cnTerms(info).days)], P10),
       Dieu_Khoan_Thanh_Toan: ddhTerms([...String(info.cn_thanh_toan ?? DDH_CN_THANH_TOAN).split('\n'), bank ? `- Số tài khoản: ${bank}` : ''], P10) });
   }
   return { v, items, pays, due };

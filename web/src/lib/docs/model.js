@@ -359,6 +359,11 @@ export function currentInfo(type, data) {
   if (data.kind === 'payment' || data.kind === 'quote' || data.kind === 'invoices') return data.info;
   if (data.kind === 'contract') return data.kInfo;
   if (PER_DELIVERY.includes(type) && data.d) return { ...pick(data.orderInfo, ['recv_phone', 'recv_address', 'recv_name', 'recv_party']), ...data.delInfo };
+  // Đơn đặt hàng cá nhân lưu trước khi có ô "Số ngày cần sản xuất": tách dòng thời gian khỏi ô giao nhận
+  if (type === 'don_dat_hang_cn' && data.orderInfo?.cn_giao_nhan !== undefined && data.orderInfo.cn_so_ngay === undefined) {
+    const { rest, days } = cnTerms(data.orderInfo);
+    return { ...data.orderInfo, cn_giao_nhan: rest, cn_so_ngay: days };
+  }
   return data.orderInfo;
 }
 const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o && o[k]).map((k) => [k, o[k]]));
@@ -482,6 +487,8 @@ function baseFields(type, data, info) {
   // Đơn đặt hàng cá nhân: địa chỉ bên A theo địa chỉ khách; địa chỉ nhận hàng (mặc định = địa chỉ khách) in ở mục "1. Giao nhận hàng"
   if (type === 'don_dat_hang_cn') return [D, { key: 'recv_phone', label: 'SĐT bên A' },
     { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true, hint: 'Mặc định lấy địa chỉ khách hàng; in ở dòng "- Địa chỉ nhận hàng" của mục 1. Giao nhận hàng.' }, NOTE,
+    { key: 'cn_so_ngay', label: 'Số ngày cần sản xuất', kind: 'num', placeholder: 'VD: 20',
+      hint: 'Chỉ ghi số ngày. In thành "- Thời gian nhận hàng: … ngày kể từ ngày nhận đặt cọc."; để trống thì in chỗ chấm để viết tay.' },
     { key: 'cn_giao_nhan', label: '1. Giao nhận hàng (các dòng sau dòng Địa chỉ nhận hàng)', kind: 'area', wide: true, hint: 'Mỗi ý một dòng, bắt đầu bằng "- "; ý con bắt đầu bằng "+ ".' },
     { key: 'cn_thanh_toan', label: '2. Thanh toán (dòng Số tài khoản tự thêm ở cuối)', kind: 'area', wide: true }];
   // Đơn đặt hàng theo mẫu Word của công ty: số đơn, thông tin bên A, thuế VAT, số tiền thanh toán trước và các điều khoản
@@ -555,7 +562,7 @@ export function defaults(type, data, ds) {
   const cert = type === 'cn_xuat_xuong' ? { cert_buyer: String(x.tax_name || o.customer_name || '').toUpperCase(), cert_address: x.tax_address || c.address || o.customer_address || '',
     cert_project: '', cert_site: data.orderInfo?.recv_address || o.customer_address || '', cert_result: 'Sản phẩm đủ tiêu chuẩn xuất xưởng.' } : {};
   return { ...vat, ...cert, ...(type === 'don_dat_hang' ? orderFormDefaults(data, prof, docDate, ds) : {}),
-    ...(type === 'don_dat_hang_cn' ? { cn_giao_nhan: DDH_CN_GIAO_NHAN, cn_thanh_toan: DDH_CN_THANH_TOAN } : {}),
+    ...(type === 'don_dat_hang_cn' ? { cn_giao_nhan: DDH_CN_GIAO_NHAN, cn_so_ngay: DDH_CN_DAYS, cn_thanh_toan: DDH_CN_THANH_TOAN } : {}),
     [`date_${type}`]: docDate, recv_phone: o.customer_phone || '', recv_address: o.customer_address || '', recv_name: o.customer_name || '', recv_party: o.customer_name || '',
     box_total: '', old_debt: String(Math.round(oldDebt)), note: o.note || '',
     place: type === 'phieu_xuat_kho' ? 'Kho hàng' : `kho hàng thuộc ${prof.legal_name || prof.name}`, handover_rep: prof.representative || '',
@@ -566,7 +573,21 @@ export function defaults(type, data, ds) {
 }
 
 // Đơn đặt hàng cá nhân: điều khoản mặc định mục II
-export const DDH_CN_GIAO_NHAN = '- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.\n- Thời gian nhận hàng: 20 ngày kể từ ngày nhận đặt cọc.';
+export const DDH_CN_GIAO_NHAN = '- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.';
+// Số ngày sản xuất (dòng "Thời gian nhận hàng") điền ở ô riêng, không nằm trong ô điều khoản giao nhận
+export const DDH_CN_DAYS = '20';
+const CN_TIME_RE = /^[ \t]*-?[ \t]*Thời gian nhận hàng:.*$/im;
+// Tách dòng "Thời gian nhận hàng" ra khỏi điều khoản giao nhận (đơn lưu trước khi có ô riêng): trả về điều khoản còn lại và số ngày
+export function cnTerms(info) {
+  const raw = String(info?.cn_giao_nhan ?? DDH_CN_GIAO_NHAN);
+  const m = raw.match(CN_TIME_RE);
+  const rest = m ? raw.replace(CN_TIME_RE, '').replace(/\n{2,}/g, '\n').replace(/^\n|\n$/g, '') : raw;
+  const old = m ? (m[0].match(/(\d+(?:\s*[-–]\s*\d+)?)\s*ngày/) || [])[1] : undefined;
+  const days = info?.cn_so_ngay !== undefined ? String(info.cn_so_ngay) : old !== undefined ? old.replace(/\s+/g, '') : m ? '' : DDH_CN_DAYS;
+  return { rest, days };
+}
+// Dòng in: để trống số ngày thì in chỗ chấm để viết tay
+export const cnTimeLine = (days) => `- Thời gian nhận hàng: ${String(days || '').trim() || '........'} ngày kể từ ngày nhận đặt cọc.`;
 export const DDH_CN_THANH_TOAN = '- Thanh toán ngay sau khi nhận đủ hàng tại địa điểm nhận hàng.\n- Hồ sơ thanh toán bao gồm:\n+ Đơn đặt hàng (có chữ ký 2 bên)\n+ Biên bản bàn giao hàng hóa (có chữ ký 2 bên)\n- Hình thức thanh toán: Chuyển khoản';
 // Đơn đặt hàng: điều khoản mặc định theo mẫu Word "Đơn đặt hàng" của công ty
 export const DDH_GIAO_NHAN = '- Hàng có sẵn tại kho và sẽ được giao ngay sau khi nhận đủ tiền đặt cọc.\n- Địa chỉ nhận hàng: Theo yêu cầu bên A\n- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.';
