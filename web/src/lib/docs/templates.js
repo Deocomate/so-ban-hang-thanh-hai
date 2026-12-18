@@ -41,14 +41,17 @@ export const TPL_CSS = `
 `;
 
 // Cỡ chữ cơ bản: chữ trong mẫu nhỏ hơn `base` (pt) được nâng lên bằng `base`; tiêu đề lớn hơn giữ nguyên. base = 0: giữ nguyên mẫu.
-// Đoạn ghi chú (style có --tpl-note) giữ cỡ nhỏ của nó.
+// Đoạn ghi chú (style có --tpl-note) và phần đầu trang cỡ cố định (style có --tpl-fix) giữ cỡ nhỏ của nó.
 export function withBaseSize(html, base) {
   if (!base) return String(html || '');
   const raise = (s) => s.replace(/font-size:\s*([\d.]+)\s*(pt|px)/gi, (m, n, u) => ((u.toLowerCase() === 'px' ? Number(n) * 0.75 : Number(n)) < base ? `font-size:${base}pt` : m));
-  return String(html || '').replace(/style="[^"]*"/gi, (st) => (st.includes('--tpl-note') ? st : raise(st)));
+  return String(html || '').replace(/style="[^"]*"/gi, (st) => (st.includes('--tpl-note') || st.includes('--tpl-fix') ? st : raise(st)));
 }
-// Cỡ chữ cơ bản của một chứng từ: giấy cuộn (K80/K58) giữ cỡ nhỏ của mẫu
-export const baseFor = (ds, tpl) => (PAPERS[tpl?.paper]?.roll ? 0 : ds?.base ?? 0);
+// Cỡ chữ chứng từ bán hàng cố định (khổ A4/A5): đầu trang 10, tiêu đề 15, ghi chú 9, còn lại 12.
+// Chữ chính 12 là cỡ cơ bản của chứng từ (không theo "Cỡ chữ cơ bản" trong cài đặt, chỉ dùng cho hợp đồng / văn bản công ty);
+// giấy cuộn (K80/K58) giữ cỡ nhỏ của mẫu.
+export const FIX_SIZES = { head: 10, title: 15, note: 9, body: 12 };
+export const baseFor = (ds, tpl) => (PAPERS[tpl?.paper]?.roll ? 0 : FIX_SIZES.body);
 
 // ---------- Tùy chọn lúc xuất (không đổi mẫu) ----------
 // orient: '' = theo mẫu | 'portrait' | 'landscape' (giấy cuộn bỏ qua); scale: hệ số phóng to / thu nhỏ toàn bộ chữ (1 = giữ nguyên)
@@ -78,12 +81,19 @@ const P = (inner, st = '') => `<p${st ? ` style="${st}"` : ''}>${inner}</p>`;
 const B = (s) => `<strong>${s}</strong>`;
 const I = (s) => `<em>${s}</em>`;
 const center = 'text-align:center';
+// Cỡ chữ cố định của mẫu mặc định: HD đầu trang, TT tiêu đề, ND chữ chính (ghi chú: NOTE_ST)
+const HD = `font-size:${FIX_SIZES.head}pt; --tpl-fix:1`;
+const ND = `font-size:${FIX_SIZES.body}pt`;
+const TT = (title) => P(`<span style="font-size:${FIX_SIZES.title}pt">${B(title)}</span>`, center);
+const TTs = (title, st) => P(`<span style="font-size:${FIX_SIZES.title}pt">${B(title)}</span>`, `${center}; ${st}`);
 const right = 'text-align:right';
 // Bảng: widths (pt, '*' = cột co giãn), rows = [[cell…]…]; cell = chuỗi HTML hoặc { h, span, st }
 function table(widths, rows, { border = true, size, mt } = {}) {
   const col = widths.map((w) => (w === '*' ? '<col>' : `<col style="width:${Math.round(w * 4 / 3)}px">`)).join('');
-  const td = (c) => { const x = typeof c === 'string' ? { h: c } : c; return `<td${x.span ? ` colspan="${x.span}"` : ''}${x.st ? ` style="${x.st}"` : ''}>${x.h.startsWith('<p') ? x.h : P(x.h, x.pst || '')}</td>`; };
-  const st = [size && `font-size:${size}pt`, mt && `margin-top:${mt}pt`].filter(Boolean).join('; ');
+  // Bảng đầu trang (size = HD): ghi cỡ chữ vào từng đoạn, để trình sửa mẫu (chỉ giữ style của đoạn) không làm mất cỡ cố định
+  const fix = (h) => (size === HD ? h.replace(/<p(?: style="([^"]*)")?>/g, (m, st) => (st && /font-size/.test(st) ? m : `<p style="${HD}${st ? '; ' + st : ''}">`)) : h);
+  const td = (c) => { const x = typeof c === 'string' ? { h: c } : c; return `<td${x.span ? ` colspan="${x.span}"` : ''}${x.st ? ` style="${x.st}"` : ''}>${fix(x.h.startsWith('<p') ? x.h : P(x.h, x.pst || ''))}</td>`; };
+  const st = [size && (typeof size === 'string' ? size : `font-size:${size}pt`), mt && `margin-top:${mt}pt`].filter(Boolean).join('; ');
   return `<table data-border="${border ? 1 : 0}"${st ? ` style="${st}"` : ''}><colgroup>${col}</colgroup><tbody>${rows.map((r) => `<tr>${r.map(td).join('')}</tr>`).join('')}</tbody></table>`;
 }
 const head = (labels) => labels.map((l) => ({ h: B(l), pst: center, st: 'vertical-align:middle' }));
@@ -93,17 +103,17 @@ const L = (h) => ({ h, st: 'vertical-align:middle' });
 // Khối ký tên: cột tiêu đề, ghi chú (Ký, họ tên), khoảng trống, tên người ký
 function sign(cols, { size, space = 3, mt = 0 }) {
   const blank = P('', '').repeat(space);
-  const cell = (c) => ({ h: `${P(B(c.title), center)}${c.note ? P(I(c.note), `${center}; font-size:${size - 1}pt`) : ''}${blank}${P(B(c.name || ''), center)}` });
+  const cell = (c) => ({ h: `${P(B(c.title), center)}${c.note ? P(I(c.note), center) : ''}${blank}${P(B(c.name || ''), center)}` });
   return table(cols.map(() => '*'), [cols.map(cell)], { border: false, size, mt });
 }
 // Đầu trang: logo + tên, địa chỉ, liên hệ của đơn vị
-function letterhead({ size, nameSize = 12, compact = false, bank = true, gap = 2 }) {
+function letterhead({ compact = false, bank = true, gap = 2 } = {}) {
   const ln = (h) => P(h, `margin-bottom:${gap}pt`);
-  const lines = [P(`<span style="font-size:${nameSize}pt">${B('{Ten_Don_Vi}')}</span>`, `margin-bottom:${gap}pt`), ln('Địa chỉ: {Dia_Chi_Don_Vi}')];
+  const lines = [ln(B('{Ten_Don_Vi}')), ln('Địa chỉ: {Dia_Chi_Don_Vi}')];
   if (compact) lines.push(ln('{Lien_He_Don_Vi}'), ln('Website: {Website_Don_Vi}'));
   else lines.push(ln('Điện thoại: {Dien_Thoai_Don_Vi}'), ln('Email: {Email_Don_Vi}'), ln('Website: {Website_Don_Vi}'));
   if (bank) lines.push(ln('STK: {So_Tai_Khoan_Don_Vi}'));
-  return table([110, '*'], [[{ h: P('{Logo_Don_Vi}') }, { h: lines.join('') }]], { border: false, size });
+  return table([110, '*'], [[{ h: P('{Logo_Don_Vi}') }, { h: lines.join('') }]], { border: false, size: HD });
 }
 const NATION = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'; const MOTTO = 'Độc lập – Tự do – Hạnh phúc';
 const lines = (txt, st) => String(txt || '').split('\n').map((t) => P(esc(t) || '&nbsp;', st)).join('');
@@ -113,12 +123,12 @@ function textOf(ds, type, k) { const t = ds?.types?.[type]?.text; return t && t[
 const BUILDERS = {
   // Giấy chứng nhận xuất xưởng (theo mẫu Excel của xưởng): đầu trang như biên bản bàn giao, danh mục sản phẩm, kết luận, ký QC và giám đốc
   cn_xuat_xuong() {
-    const s = 'font-size:12pt';
+    const s = ND;
     const ln = (label, tok) => P(`${B(label)} ${tok}`, `${s}; margin-bottom:3pt`);
     // Đầu trang giống biên bản bàn giao: vạch kẻ, logo, tên và liên hệ đơn vị
-    return '<hr data-kind="rule">' + letterhead({ size: 10, nameSize: 10.5, compact: true, bank: false, gap: 4 })
+    return '<hr data-kind="rule">' + letterhead({ compact: true, bank: false, gap: 4 })
       + P(I('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `text-align:right; ${s}; margin-top:6pt`)
-      + P(`<span style="font-size:18pt">${B('GIẤY CHỨNG NHẬN XUẤT XƯỞNG')}</span>`, `${center}; margin-top:10pt; margin-bottom:12pt`)
+      + TTs('GIẤY CHỨNG NHẬN XUẤT XƯỞNG', 'margin-top:10pt; margin-bottom:12pt')
       + ln('Đơn vị sản xuất:', B('{Ten_Phap_Ly_In_Hoa}')) + ln('Địa chỉ:', '{Dia_Chi_Don_Vi}')
       + ln('Đơn vị mua hàng:', B('{Don_Vi_Mua_Hang}')) + ln('Địa chỉ:', '{Dia_Chi_Don_Vi_Mua}')
       + ln('DỰ ÁN:', '{Du_An}') + ln('ĐỊA ĐIỂM:', '{Dia_Diem_Du_An}')
@@ -126,21 +136,21 @@ const BUILDERS = {
       + table([36, '*', 56, 80, 110], [
         head(['STT', 'TÊN SẢN PHẨM', 'ĐVT', 'SỐ LƯỢNG', 'GHI CHÚ']),
         [C('{STT}'), L('{Ten_Hang}'), C('{Don_Vi_Tinh}'), C('{So_Luong}'), L('{Ghi_Chu_Hang}')],
-      ], { size: 11.5 })
+      ], { size: ND })
       + P(B('II. Kết luận:'), `${s}; margin-top:10pt`) + P('{Ket_Luan_Xuat_Xuong}', `${s}; margin-left:14pt`)
       + P(`${B('Ghi chú:')} {Ghi_Chu}`, `${s}; margin-top:6pt`)
-      + sign([{ title: 'Bộ phận quản lý chất lượng' }, { title: 'Giám đốc', name: '{Nguoi_Dai_Dien}' }], { size: 12, space: 4, mt: 14 });
+      + sign([{ title: 'Bộ phận quản lý chất lượng' }, { title: 'Giám đốc', name: '{Nguoi_Dai_Dien}' }], { size: ND, space: 4, mt: 14 });
   },
   hoa_don(ds) {
-    const s = 'font-size:9.5pt';
+    const s = ND;
     const sumRow = (label, tok, bold) => ['', { h: bold ? B(label) : label, span: 4, pst: right }, { h: bold ? B(tok) : tok, pst: right }];
     const notes = textOf(ds, 'hoa_don', 'invoice_notes');
     const noteHtml = notes && notes.trim() ? P(B('GHI CHÚ:'), `${NOTE_ST}; margin-top:14pt; margin-bottom:2pt`) + notes.split('\n').map((ln) => {
       const lead = ln.match(/^\s*/)[0].length;
       return P(richText(ln.trim()) || '&nbsp;', `${NOTE_ST}; line-height:1.15${lead >= 4 ? '; margin-left:10pt' : lead >= 2 ? '; margin-left:4pt' : ''}`);
     }).join('') : '';
-    return letterhead({ size: 10.5, gap: 2.5 })
-      + P(`<span style="font-size:18pt">${B('HÓA ĐƠN BÁN HÀNG')}</span>`, `${center}; margin-top:8pt; margin-bottom:2pt`)
+    return letterhead({ gap: 2.5 })
+      + TTs('HÓA ĐƠN BÁN HÀNG', 'margin-top:8pt; margin-bottom:2pt')
       + P('{Ngay_Thang_Nam}', `${center}; ${s}; margin-bottom:10pt`)
       + P(B('Khách hàng: {Khach_Hang_Kem_SDT}'), s) + P('Địa chỉ: {Dia_Chi_Nhan_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', `${s}; margin-bottom:10pt`)
       + table([36, '*', 70, 52, 72, 80], [
@@ -152,18 +162,18 @@ const BUILDERS = {
         sumRow('Tiền cọc đã nhận', '{Tien_Coc_Da_Nhan}'), sumRow('{Nhan_Dot_Thanh_Toan}', '{Tien_Dot_Thanh_Toan}'), sumRow('Còn phải thanh toán', '{Con_Thanh_Toan}', true),
         [{ h: `${B(I('Bằng chữ:'))}&nbsp; ${I('{Con_Thanh_Toan_Bang_Chu}')}`, span: 6 }],
         [{ h: B(I('Ghi chú: {Ghi_Chu}')), span: 6 }],
-      ], { size: 9.5 })
-      + noteHtml + sign([{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], { size: 9.5, space: 2, mt: 10 });
+      ], { size: ND })
+      + noteHtml + sign([{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], { size: ND, space: 2, mt: 10 });
   },
   // Đơn đặt hàng cá nhân: mẫu gọn (bên A tên, địa chỉ, SĐT; bên B; bảng hàng đến Đặt cọc / Còn thanh toán; ghi chú đơn giá cuối trang)
   don_dat_hang_cn(ds) {
-    const s = 'font-size:10pt';
+    const s = ND;
     const sumRow = (label, tok) => ['', { h: B(label), span: 4, pst: right }, { h: B(tok), pst: right }];
     const t = ds?.types?.don_dat_hang_cn?.text?.order_footer;
     const ft = t !== undefined && t !== null ? t : DEFAULT_TEXTS.order_footer_cn;
-    return letterhead({ size: 9, gap: 2 })
-      + P(`<span style="font-size:18pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:8pt; margin-bottom:2pt`)
-      + P('{Ngay_Thang_Nam}', `${center}; font-size:9.5pt; margin-bottom:10pt`)
+    return letterhead({ gap: 2 })
+      + TTs('ĐƠN ĐẶT HÀNG', 'margin-top:8pt; margin-bottom:2pt')
+      + P('{Ngay_Thang_Nam}', `${center}; ${s}; margin-bottom:10pt`)
       + P(B('Bên đặt hàng (Bên A): {Khach_Hang}'), s) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', s)
       + P(B('Bên nhận đặt hàng (Bên B): {Ten_Phap_Ly}'), s) + P('Địa chỉ: {Dia_Chi_Don_Vi}', s) + P('Người đại diện: {Nguoi_Dai_Dien}', s) + P('SĐT: {Dien_Thoai_Don_Vi}', s)
       + P(B('I. TÊN HÀNG, SỐ LƯỢNG VÀ ĐƠN GIÁ'), `${s}; margin-top:6pt; margin-bottom:4pt`)
@@ -174,26 +184,26 @@ const BUILDERS = {
         sumRow('Hàng trả lại:', '{Hang_Tra_Lai}'), sumRow('Đặt cọc:', '{Da_Thanh_Toan}'), sumRow('Còn thanh toán:', '{Con_Thanh_Toan}'),
         [{ h: B(I('Bằng chữ: {Con_Thanh_Toan_Bang_Chu}.')), span: 6 }],
         [{ h: B(I('Ghi chú: {Ghi_Chu}')), span: 6 }],
-      ], { size: 9.5 })
-      + (ft ? P(B(I(esc(ft))), `${center}; font-size:9.5pt; margin-top:14pt`) : '')
+      ], { size: ND })
+      + (ft ? P(B(I(esc(ft))), `${center}; ${s}; margin-top:14pt`) : '')
       + P(B('II. ĐIỀU KHOẢN ĐẶT HÀNG'), `${s}; margin-top:12pt`)
       + P(B('1. Giao nhận hàng:'), s) + P('{Dieu_Khoan_Giao_Nhan}')
       + P(B('2. Thanh toán:'), s) + P('{Dieu_Khoan_Thanh_Toan}')
       + table(['*', '*'], [
         ['', { h: P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${center}; ${s}`) }],
         [{ h: P(B('Đại diện bên A'), `${center}; ${s}`) + P('', s).repeat(5) }, { h: P(B('Đại diện bên B'), `${center}; ${s}`) + P('', s).repeat(5) }],
-      ], { border: false, mt: 12 });
+      ], { border: false, mt: 12, size: ND });
   },
   // Đơn đặt hàng theo mẫu Word "Đơn đặt hàng" của công ty: logo + tên, địa chỉ, điện thoại, email; số đơn; thông tin bên A / bên B;
   // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán → Đặt cọc → Còn thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
   don_dat_hang() {
-    const LH = 'line-height:1.5'; const s = `font-size:13pt; ${LH}`;
+    const LH = 'line-height:1.5'; const s = `${ND}; ${LH}`;
     const ln = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
     const two = (l, r) => table(['*', '*'], [[{ h: ln(l), st: 'padding:0' }, { h: ln(r), st: 'padding:0' }]], { border: false });
-    const hl = (h) => P(h, 'font-size:12pt; line-height:1.6');
+    const hl = (h) => P(h, 'line-height:1.5');
     const sumRow = (label, tok) => ['', { h: B(label), span: 4, pst: right, st: 'vertical-align:middle' }, R(B(tok))];
-    return table([110, '*'], [[{ h: P('{Logo_Don_Vi}') }, { h: hl(B('{Ten_Phap_Ly_In_Hoa}')) + hl('Địa chỉ: {Dia_Chi_Don_Vi}') + hl('Điện thoại: {Dien_Thoai_Don_Vi}') + hl('Email: {Email_Don_Vi}') }]], { border: false })
-      + P(`<span style="font-size:20pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:12pt; line-height:1.3`)
+    return table([110, '*'], [[{ h: P('{Logo_Don_Vi}') }, { h: hl(B('{Ten_Phap_Ly_In_Hoa}')) + hl('Địa chỉ: {Dia_Chi_Don_Vi}') + hl('Điện thoại: {Dien_Thoai_Don_Vi}') + hl('Email: {Email_Don_Vi}') }]], { border: false, size: HD })
+      + TTs('ĐƠN ĐẶT HÀNG', 'margin-top:12pt; line-height:1.3')
       + ln('Số: {So_Don_Dat_Hang}', `${center}; margin-bottom:6pt`)
       + ln(B('Bên đặt hàng (Bên A): {Ben_A_Ten}'))
       + two('Đại diện: {Ben_A_Dai_Dien}', 'Chức vụ: {Ben_A_Chuc_Vu}')
@@ -209,7 +219,7 @@ const BUILDERS = {
         sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tổng thanh toán', '{Tong_Thanh_Toan_DDH}'),
         sumRow('Đặt cọc', '{Dat_Coc_DDH}'), sumRow('Còn thanh toán', '{Con_Thanh_Toan_DDH}'),
         [{ h: B(I('Bằng chữ: {Bang_Chu_DDH}.')), span: 6 }],
-      ], { size: 12.5 })
+      ], { size: ND })
       + ln(B('{Ghi_Chu_Don_Gia}'), 'margin-top:4pt') + ln(`${B('Ghi chú:')} {Ghi_Chu}`)
       + ln(B('II. ĐIỀU KHOẢN GIAO NHẬN')) + P('{Dieu_Khoan_Giao_Nhan}')
       + ln(B('III. ĐIỀU KHOẢN THANH TOÁN')) + P('{Dieu_Khoan_Thanh_Toan}')
@@ -220,10 +230,10 @@ const BUILDERS = {
       ], { border: false });
   },
   bien_ban(ds) {
-    const s = 'font-size:11pt; margin-top:3pt';
-    return '<hr data-kind="rule">' + letterhead({ size: 10, nameSize: 10.5, compact: true, bank: false, gap: 4 })
-      + P(`<span style="font-size:14pt">${B('BIÊN BẢN BÀN GIAO HÀNG HÓA')}</span>`, `${center}; margin-top:20pt; margin-bottom:12pt`)
-      + P(`${I('Hôm nay, {Ngay_Thang_Nam_Thuong}')}, tại {Noi_Lap}, chúng tôi gồm có:`, 'font-size:11pt; line-height:1.35; margin-bottom:3pt')
+    const s = `${ND}; margin-top:3pt`;
+    return '<hr data-kind="rule">' + letterhead({ compact: true, bank: false, gap: 4 })
+      + TTs('BIÊN BẢN BÀN GIAO HÀNG HÓA', 'margin-top:20pt; margin-bottom:12pt')
+      + P(`${I('Hôm nay, {Ngay_Thang_Nam_Thuong}')}, tại {Noi_Lap}, chúng tôi gồm có:`, `${ND}; line-height:1.35; margin-bottom:3pt`)
       + P(B('A. BÊN GIAO HÀNG: {Ten_Phap_Ly_In_Hoa}'), s) + P('Địa chỉ: {Dia_Chi_Don_Vi}', s) + P('Đại diện giao hàng: {Dai_Dien_Ben_Giao}', s)
       + P(B('B. BÊN VẬN CHUYỂN: {Ben_Van_Chuyen}'), s)
       + P(B('C. BÊN NHẬN HÀNG: {Ben_Nhan_Hang_In_Hoa}'), s) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', s)
@@ -232,37 +242,37 @@ const BUILDERS = {
         head(['STT', 'Tên hàng hoá', 'Số lượng', 'ĐVT', 'Quy cách đóng gói']),
         [C('{STT}'), L(`{Ten_Hang}<br>${I('{Ghi_Chu_Hang}')}`), C('{So_Luong}'), C('{Don_Vi_Tinh_Thuong}'), C('{Quy_Cach}')],
         ['', { h: '', span: 3 }, C(B('Tổng cộng: {Tong_So_Hop} {Don_Vi_Dong_Goi}'))],
-      ], { size: 10.5 })
-      + P(B('Địa chỉ giao hàng: {Dia_Chi_Nhan_Hang}'), 'font-size:11pt; margin-top:6pt')
-      + P(B('SĐT nhận hàng: {SDT_Kem_Nguoi_Nhan}'), 'font-size:11pt; margin-top:4pt')
-      + P('Tình trạng hàng hóa: {Tinh_Trang_Hang}', 'font-size:11pt; margin-top:4pt')
-      + P(`${B('Ghi chú:')} {Ghi_Chu}`, 'font-size:11pt; margin-top:4pt')
-      + lines(String(textOf(ds, 'bien_ban', 'handover_closing') || '').split('\n').filter(Boolean).join('\n'), 'font-size:11pt; margin-top:4pt; line-height:1.35')
-      + sign([{ title: 'ĐẠI DIỆN BÊN GIAO', name: '{Dai_Dien_Ben_Giao}' }, { title: 'LÁI XE', name: '{Lai_Xe}' }, { title: 'ĐẠI DIỆN BÊN NHẬN' }], { size: 11, space: 4, mt: 24 });
+      ], { size: ND })
+      + P(B('Địa chỉ giao hàng: {Dia_Chi_Nhan_Hang}'), `${ND}; margin-top:6pt`)
+      + P(B('SĐT nhận hàng: {SDT_Kem_Nguoi_Nhan}'), `${ND}; margin-top:4pt`)
+      + P('Tình trạng hàng hóa: {Tinh_Trang_Hang}', `${ND}; margin-top:4pt`)
+      + P(`${B('Ghi chú:')} {Ghi_Chu}`, `${ND}; margin-top:4pt`)
+      + lines(String(textOf(ds, 'bien_ban', 'handover_closing') || '').split('\n').filter(Boolean).join('\n'), `${ND}; margin-top:4pt; line-height:1.35`)
+      + sign([{ title: 'ĐẠI DIỆN BÊN GIAO', name: '{Dai_Dien_Ben_Giao}' }, { title: 'LÁI XE', name: '{Lai_Xe}' }, { title: 'ĐẠI DIỆN BÊN NHẬN' }], { size: ND, space: 4, mt: 24 });
   },
   // Phiếu đóng hàng (cho kho): tiêu đề, khách hàng, ngày đóng hàng và bảng hàng kèm quy cách đóng gói, tổng số hộp
   phieu_dong_hang() {
-    const s = 'font-size:12pt; margin-top:3pt';
-    return P(`<span style="font-size:18pt">${B('PHIẾU ĐÓNG HÀNG')}</span>`, `${center}; margin-bottom:12pt`)
+    const s = `${ND}; margin-top:3pt`;
+    return TTs('PHIẾU ĐÓNG HÀNG', 'margin-bottom:12pt')
       + P(`Khách hàng: ${B('{Ben_Nhan_Hang}')}`, s) + P(`Ngày đóng hàng: ${B('{Ngay_Chung_Tu}')}`, `${s}; margin-bottom:10pt`)
       + table([36, '*', 70, 46, 150], [
         head(['STT', 'Tên hàng hoá', 'Số lượng', 'ĐVT', 'Quy cách đóng gói']),
         // Quy cách đã có cột riêng: dưới tên hàng chỉ ghi chú của dòng hàng (không lặp quy cách)
         [C('{STT}'), L(`{Ten_Hang}<br>${I('{Ghi_Chu_Hang}')}`), C('{So_Luong}'), C('{Don_Vi_Tinh_Thuong}'), C('{Quy_Cach}')],
         ['', { h: '', span: 3 }, C(B('Tổng cộng: {Tong_So_Hop} {Don_Vi_Dong_Goi}'))],
-      ], { size: 11.5 });
+      ], { size: ND });
   },
   // Phiếu yêu cầu xuất hóa đơn GTGT: đủ các mục như trên hóa đơn VAT để kế toán gõ lại vào phần mềm hóa đơn điện tử
   yeu_cau_vat() {
-    const s = 'font-size:10.5pt; margin-top:3pt';
+    const s = `${ND}; margin-top:3pt`;
     const sumRow = (label, tok, bold) => [{ h: bold ? B(label) : label, span: 5, pst: right }, { h: bold ? B(tok) : tok, pst: right }];
-    return P(`<span style="font-size:12pt">${B('{Ten_Phap_Ly_In_Hoa}')}</span>`, 'margin-bottom:2pt')
-      + P('Mã số thuế: {Ma_So_Thue_Don_Vi}', 'font-size:10pt') + P('Địa chỉ: {Dia_Chi_Don_Vi}', 'font-size:10pt') + P('Điện thoại: {Dien_Thoai_Don_Vi}', 'font-size:10pt')
-      + P('Số tài khoản: {So_Tai_Khoan_Don_Vi}', 'font-size:10pt') + '<hr>'
-      + P(`<span style="font-size:15pt">${B('PHIẾU YÊU CẦU XUẤT HÓA ĐƠN GIÁ TRỊ GIA TĂNG')}</span>`, `${center}; margin-top:10pt`)
-      + P(I('{Ngay_Thang_Nam}'), `${center}; font-size:10.5pt`) + P('Số: {So_Chung_Tu} · Căn cứ: {Can_Cu_Xuat_HD}', `${center}; font-size:10pt; margin-bottom:8pt`)
+    return P(B('{Ten_Phap_Ly_In_Hoa}'), `${HD}; margin-bottom:2pt`)
+      + P('Mã số thuế: {Ma_So_Thue_Don_Vi}', HD) + P('Địa chỉ: {Dia_Chi_Don_Vi}', HD) + P('Điện thoại: {Dien_Thoai_Don_Vi}', HD)
+      + P('Số tài khoản: {So_Tai_Khoan_Don_Vi}', HD) + '<hr>'
+      + TTs('PHIẾU YÊU CẦU XUẤT HÓA ĐƠN GIÁ TRỊ GIA TĂNG', 'margin-top:10pt')
+      + P(I('{Ngay_Thang_Nam}'), `${center}; ${ND}`) + P('Số: {So_Chung_Tu} · Căn cứ: {Can_Cu_Xuat_HD}', `${center}; ${ND}; margin-bottom:8pt`)
       + P(`${B('Kính gửi:')} Bộ phận kế toán — đề nghị xuất hóa đơn GTGT cho khách hàng theo nội dung dưới đây.`, s)
-      + P(B('THÔNG TIN NGƯỜI MUA HÀNG'), 'font-size:10.5pt; margin-top:8pt')
+      + P(B('THÔNG TIN NGƯỜI MUA HÀNG'), `${ND}; margin-top:8pt`)
       + P('Họ tên người mua hàng: {Nguoi_Mua_Hang}', s) + P(`Tên đơn vị: ${B('{Ten_Don_Vi_Mua}')}`, s) + P(`Mã số thuế: ${B('{MST_Mua}')}`, s)
       + P('Địa chỉ: {Dia_Chi_Mua}', s) + P('Email nhận hóa đơn: {Email_Nhan_HD}', s)
       + P('Hình thức thanh toán: {Hinh_Thuc_TT}', s) + P('Số tài khoản: {STK_Mua}', s) + P('Đồng tiền thanh toán: VND', `${s}; margin-bottom:6pt`)
@@ -273,63 +283,63 @@ const BUILDERS = {
         [{ h: `Thuế suất GTGT: ${B('{Thue_Suat_GTGT} %')}`, span: 2 }, { h: 'Tiền thuế GTGT:', span: 3, pst: right }, { h: B('{Tien_Thue_GTGT}'), pst: right }],
         sumRow('Tổng tiền thanh toán:', '{Tong_Tien_Thanh_Toan_VAT}', true),
         [{ h: `Số tiền viết bằng chữ: ${B(I('{Tong_Tien_VAT_Bang_Chu}'))}`, span: 6 }],
-      ], { size: 10 })
-      + P(`${B('Ghi chú đơn hàng:')} {Ghi_Chu}`, 'font-size:10.5pt; margin-top:6pt')
-      + P(`${B('Ghi chú:')} {Ghi_Chu_Xuat_HD}`, 'font-size:10.5pt; margin-top:6pt')
-      + sign([{ title: 'NGƯỜI ĐỀ NGHỊ', note: '(Ký, ghi rõ họ tên)' }, { title: 'KẾ TOÁN', note: '(Ký, ghi rõ họ tên)' }], { size: 10.5, space: 4, mt: 14 })
-      + P(I('Phần kế toán ghi sau khi xuất: Hóa đơn số .................... Ký hiệu .................... Ngày ...../...../.........'), 'font-size:10pt; margin-top:14pt');
+      ], { size: ND })
+      + P(`${B('Ghi chú đơn hàng:')} {Ghi_Chu}`, `${ND}; margin-top:6pt`)
+      + P(`${B('Ghi chú:')} {Ghi_Chu_Xuat_HD}`, `${ND}; margin-top:6pt`)
+      + sign([{ title: 'NGƯỜI ĐỀ NGHỊ', note: '(Ký, ghi rõ họ tên)' }, { title: 'KẾ TOÁN', note: '(Ký, ghi rõ họ tên)' }], { size: ND, space: 4, mt: 14 })
+      + P(I('Phần kế toán ghi sau khi xuất: Hóa đơn số .................... Ký hiệu .................... Ngày ...../...../.........'), `${ND}; margin-top:14pt`);
   },
   phieu_xuat_kho(ds) {
     const cfg = ds?.types?.phieu_xuat_kho || {}; const showPrice = cfg.show_price !== false; const showForm = cfg.show_form !== false;
-    const s = 'font-size:11pt; margin-top:2pt';
-    const form = String(textOf(ds, 'phieu_xuat_kho', 'form_xuat') || '').split('\n').map((t, i) => P(i ? I(esc(t)) : B(esc(t)), `${center}; font-size:${i ? 8 : 9.5}pt`)).join('');
+    const s = `${ND}; margin-top:2pt`;
+    const form = String(textOf(ds, 'phieu_xuat_kho', 'form_xuat') || '').split('\n').map((t, i) => P(i ? I(esc(t)) : B(esc(t)), center)).join('');
     const unit = P(B('Đơn vị: {Ten_Phap_Ly}')) + P('Địa chỉ: {Dia_Chi_Don_Vi}');
-    const top = showForm ? table(['*', 220], [[{ h: unit }, { h: form }]], { border: false, size: 10 }) : P(B('Đơn vị: {Ten_Phap_Ly}'), 'font-size:10pt') + P('Địa chỉ: {Dia_Chi_Don_Vi}', 'font-size:10pt');
+    const top = showForm ? table(['*', 220], [[{ h: unit }, { h: form }]], { border: false, size: HD }) : P(B('Đơn vị: {Ten_Phap_Ly}'), HD) + P('Địa chỉ: {Dia_Chi_Don_Vi}', HD);
     const headCols = ['STT', 'Tên, nhãn hiệu, quy cách hàng hóa', 'Mã số', 'ĐVT', 'Số lượng', ...(showPrice ? ['Đơn giá', 'Thành tiền'] : [])];
     const widths = showPrice ? [36, '*', 52, 36, 56, 62, 76] : [36, '*', 70, 50, 70];
     return top
-      + P(`<span style="font-size:16pt">${B('PHIẾU XUẤT KHO')}</span>`, `${center}; margin-top:16pt`)
-      + P(I('{Ngay_Thang_Nam}'), `${center}; font-size:11pt`) + P('Số: {So_Chung_Tu}', `${center}; font-size:11pt; margin-bottom:10pt`)
+      + TTs('PHIẾU XUẤT KHO', 'margin-top:16pt')
+      + P(I('{Ngay_Thang_Nam}'), `${center}; ${ND}`) + P('Số: {So_Chung_Tu}', `${center}; ${ND}; margin-bottom:10pt`)
       + P('- Họ và tên người nhận hàng: {Nguoi_Nhan_Hang}', s) + P('- Địa chỉ (bộ phận): {Dia_Chi_Nhan_Hang}', s) + P('- Lý do xuất kho: {Ly_Do_Xuat}', s)
       + P('- Xuất tại kho (ngăn lô): {Noi_Lap}', `${s}; margin-bottom:8pt`)
       + table(widths, [
         head(headCols),
         [C('{STT}'), L(`{Ten_Hang}<br>${I('{Quy_Cach_Ghi_Chu}')}`), C('{Ma_Hang}'), C('{Don_Vi_Tinh}'), R('{So_Luong}'), ...(showPrice ? [R('{Don_Gia}'), R('{Thanh_Tien}')] : [])],
         ['', C(B('Cộng')), '', '', R(B('{Tong_So_Luong}')), ...(showPrice ? ['', R(B('{Tong_Tien_Hang}'))] : [])],
-      ], { size: 10 })
-      + (showPrice ? P('- Tổng số tiền (viết bằng chữ): {Tong_Tien_Hang_Bang_Chu}', 'font-size:11pt; margin-top:8pt') : '')
-      + P('- Tổng trọng lượng: {Tong_Trong_Luong}{Ghi_Chu_Trong_Luong}', `font-size:11pt; margin-top:${showPrice ? 3 : 8}pt`)
-      + P('- Số chứng từ gốc kèm theo: {Chung_Tu_Kem_Theo}', 'font-size:11pt; margin-top:3pt')
-      + P('- Ghi chú: {Ghi_Chu}', 'font-size:11pt; margin-top:3pt')
-      + P(I('{Ngay_Thang_Nam}'), `${right}; font-size:11pt; margin-top:10pt`)
+      ], { size: ND })
+      + (showPrice ? P('- Tổng số tiền (viết bằng chữ): {Tong_Tien_Hang_Bang_Chu}', `${ND}; margin-top:8pt`) : '')
+      + P('- Tổng trọng lượng: {Tong_Trong_Luong}{Ghi_Chu_Trong_Luong}', `${ND}; margin-top:${showPrice ? 3 : 8}pt`)
+      + P('- Số chứng từ gốc kèm theo: {Chung_Tu_Kem_Theo}', `${ND}; margin-top:3pt`)
+      + P('- Ghi chú: {Ghi_Chu}', `${ND}; margin-top:3pt`)
+      + P(I('{Ngay_Thang_Nam}'), `${right}; ${ND}; margin-top:10pt`)
       + sign([{ title: 'NGƯỜI LẬP BIỂU', note: '(Ký, họ tên)' }, { title: 'NGƯỜI NHẬN HÀNG', note: '(Ký, họ tên)' }, { title: 'THỦ KHO', note: '(Ký, họ tên)' },
-        { title: '{Chuc_Danh_Dai_Dien_In_Hoa}', note: '(Ký, họ tên, đóng dấu)', name: '{Nguoi_Dai_Dien}' }], { size: 9.5, space: 4, mt: 6 });
+        { title: '{Chuc_Danh_Dai_Dien_In_Hoa}', note: '(Ký, họ tên, đóng dấu)', name: '{Nguoi_Dai_Dien}' }], { size: ND, space: 4, mt: 6 });
   },
   phieu_thu(ds) {
     const showForm = ds?.types?.phieu_thu?.show_form !== false;
-    const s = 'font-size:11pt; margin-top:4pt';
+    const s = `${ND}; margin-top:4pt`;
     const unit = P(B('Đơn vị: {Ten_Phap_Ly}')) + P('Địa chỉ: {Dia_Chi_Don_Vi}');
-    return (showForm ? table(['*', 220], [[{ h: unit }, { h: P('{Mau_So_Phieu}', `${center}; font-size:8pt`) }]], { border: false, size: 10 }) : P(B('Đơn vị: {Ten_Phap_Ly}'), 'font-size:10pt') + P('Địa chỉ: {Dia_Chi_Don_Vi}', 'font-size:10pt'))
-      + P(`<span style="font-size:16pt">${B('{Tieu_De_Phieu}')}</span>`, `${center}; margin-top:16pt`)
-      + P(I('{Ngay_Thang_Nam}'), `${center}; font-size:11pt`) + P('Số: {So_Chung_Tu}', `${center}; font-size:11pt; margin-bottom:12pt`)
+    return (showForm ? table(['*', 220], [[{ h: unit }, { h: P('{Mau_So_Phieu}', center) }]], { border: false, size: HD }) : P(B('Đơn vị: {Ten_Phap_Ly}'), HD) + P('Địa chỉ: {Dia_Chi_Don_Vi}', HD))
+      + TTs('{Tieu_De_Phieu}', 'margin-top:16pt')
+      + P(I('{Ngay_Thang_Nam}'), `${center}; ${ND}`) + P('Số: {So_Chung_Tu}', `${center}; ${ND}; margin-bottom:12pt`)
       + P('Họ và tên {Nhan_Nguoi_Nop}: {Nguoi_Nop_Tien}', s) + P('Địa chỉ: {Dia_Chi_Nguoi_Nop}', s) + P('{Nhan_Ly_Do}: {Ly_Do}', s)
       + P(`Số tiền: ${B('{So_Tien}')}&nbsp; (Viết bằng chữ): {So_Tien_Bang_Chu}`, s) + P('Kèm theo: {Kem_Theo} chứng từ gốc.', s)
-      + P('{Trang_Thai_Phieu}', 'font-size:12pt; margin-top:6pt')
-      + P(I('{Ngay_Thang_Nam}'), `${right}; font-size:11pt; margin-top:10pt`)
+      + P('{Trang_Thai_Phieu}', `${ND}; margin-top:6pt`)
+      + P(I('{Ngay_Thang_Nam}'), `${right}; ${ND}; margin-top:10pt`)
       + sign([{ title: '{Chuc_Danh_Dai_Dien_In_Hoa}', note: '(Ký, họ tên, đóng dấu)', name: '{Nguoi_Dai_Dien}' }, { title: 'NGƯỜI LẬP BIỂU', note: '(Ký, họ tên)' },
-        { title: '{Nhan_Nguoi_Nop_In_Hoa}', note: '(Ký, họ tên)', name: '{Nguoi_Nop_Tien}' }, { title: 'THỦ QUỸ', note: '(Ký, họ tên)' }], { size: 9.5, space: 4, mt: 6 })
-      + P('Đã nhận đủ số tiền (viết bằng chữ): {So_Tien_Bang_Chu}', 'font-size:11pt; margin-top:10pt');
+        { title: '{Nhan_Nguoi_Nop_In_Hoa}', note: '(Ký, họ tên)', name: '{Nguoi_Nop_Tien}' }, { title: 'THỦ QUỸ', note: '(Ký, họ tên)' }], { size: ND, space: 4, mt: 6 })
+      + P('Đã nhận đủ số tiền (viết bằng chữ): {So_Tien_Bang_Chu}', `${ND}; margin-top:10pt`);
   },
   // Hợp đồng vận chuyển theo mẫu HĐVC của xưởng: tên đơn vị nhỏ bên trái, quốc hiệu bên phải; ngày canh phải;
   // SĐT ghi cùng dòng bên phải; bảng hàng có dòng tổng hộp / tổng kg và dòng thu cước; thời gian vận chuyển; điều II–IV
   hd_van_chuyen() {
-    const s = 'font-size:11pt; margin-top:3pt';
+    const s = `${ND}; margin-top:3pt`;
     const two = (left, phone) => table(['*', 170], [[{ h: P(left, s) }, { h: P(`Điện thoại: ${phone}`, s) }]], { border: false });
-    // Cột quốc hiệu rộng cố định để không xuống dòng khi cỡ chữ cơ bản của sổ lớn
-    return table(['*', 300], [[{ h: P(B('{Ten_Phap_Ly_In_Hoa}'), 'font-size:7.5pt; margin-top:3pt') },
-      { h: P(B(NATION), `${center}; font-size:11pt`) + P(`<u>${MOTTO}</u>`, `${center}; font-size:9.5pt; margin-top:2pt`) }]], { border: false })
-      + P(`<span style="font-size:17pt">${B('HỢP ĐỒNG VẬN CHUYỂN')}</span>`, `${center}; margin-top:16pt`)
-      + P(I('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${right}; font-size:11pt; margin-bottom:4pt`)
+    // Cột quốc hiệu rộng cố định để không xuống dòng
+    return table(['*', 300], [[{ h: P(B('{Ten_Phap_Ly_In_Hoa}'), 'margin-top:3pt') },
+      { h: P(B(NATION), center) + P(`<u>${MOTTO}</u>`, `${center}; margin-top:2pt`) }]], { border: false, size: HD })
+      + TTs('HỢP ĐỒNG VẬN CHUYỂN', 'margin-top:16pt')
+      + P(I('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${right}; ${ND}; margin-bottom:4pt`)
       + P('Căn cứ chức năng nhiệm vụ, khả năng hàng hóa và vận chuyển của hai bên', s)
       + P(B('BÊN A: {Ten_Viet_Tat}'), `${s}; margin-top:6pt`)
       + two('Đại diện bên giao: {Dai_Dien_Ben_Giao}', '{SDT_Dai_Dien_Ben_Giao}') + P('Địa chỉ: {Dia_Chi_Don_Vi}', s)
@@ -342,67 +352,67 @@ const BUILDERS = {
         [C('{STT}'), L('{Ten_Hang}'), C('{Quy_Cach}'), C('{So_Luong}'), C('{Kg_Moi_Hop}'), C('{Trong_Luong}')],
         ['', '', C(B('{Tong_So_Hop} {Don_Vi_Dong_Goi}')), { h: B('Tổng kg'), span: 2, pst: center }, C(B('{Tong_Trong_Luong_So}'))],
         [{ h: B('{Thu_Van_Chuyen}'), span: 6, pst: center }],
-      ], { size: 10.5 })
-      + P(B('{Thoi_Gian_Van_Chuyen}'), 'font-size:10.5pt; margin-top:6pt')
+      ], { size: ND })
+      + P(B('{Thoi_Gian_Van_Chuyen}'), `${ND}; margin-top:6pt`)
       + P('{Dieu_Khoan_Van_Chuyen}')
-      + P('Cân nặng và giá cước: {Can_Nang_Gia_Cuoc}', 'font-size:10.5pt; margin-top:3pt; line-height:1.35')
-      + P('Thanh toán cước phí tại: {Thanh_Toan_Cuoc_Tai}', 'font-size:10.5pt; margin-top:3pt; line-height:1.35')
-      + P(`${B('Ghi chú:')} {Ghi_Chu}`, 'font-size:10.5pt; margin-top:3pt; line-height:1.35')
+      + P('Cân nặng và giá cước: {Can_Nang_Gia_Cuoc}', `${ND}; margin-top:3pt; line-height:1.35`)
+      + P('Thanh toán cước phí tại: {Thanh_Toan_Cuoc_Tai}', `${ND}; margin-top:3pt; line-height:1.35`)
+      + P(`${B('Ghi chú:')} {Ghi_Chu}`, `${ND}; margin-top:3pt; line-height:1.35`)
       + P('{Dieu_Khoan_Cuoi_Van_Chuyen}')
-      + sign([{ title: 'ĐẠI DIỆN BÊN A', name: '{Dai_Dien_Ben_Giao}' }, { title: 'LÁI XE', name: '{Lai_Xe}' }, { title: 'ĐẠI DIỆN BÊN B' }], { size: 11, space: 4, mt: 6 });
+      + sign([{ title: 'ĐẠI DIỆN BÊN A', name: '{Dai_Dien_Ben_Giao}' }, { title: 'LÁI XE', name: '{Lai_Xe}' }, { title: 'ĐẠI DIỆN BÊN B' }], { size: ND, space: 4, mt: 6 });
   },
   de_nghi_tam_ung() { return requestTpl(true); },
   de_nghi_tt() { return requestTpl(false); },
-  doi_chieu_sl() { return reconcileTpl('BẢNG ĐỐI CHIẾU SỐ LƯỢNG GIAO HÀNG', '{Bang_Doi_Chieu_So_Luong}', '', { titleSize: 17, underline: true }); },
-  doi_chieu_tt() { return reconcileTpl('BẢNG ĐỐI CHIẾU CÔNG NỢ', '{Bang_Doi_Chieu_Cong_No}', P(B(I('Tôi xin chân thành cảm ơn!')), `${center}; font-size:11pt; margin-top:8pt`), { titleSize: 15 }); },
+  doi_chieu_sl() { return reconcileTpl('BẢNG ĐỐI CHIẾU SỐ LƯỢNG GIAO HÀNG', '{Bang_Doi_Chieu_So_Luong}', '', { underline: true }); },
+  doi_chieu_tt() { return reconcileTpl('BẢNG ĐỐI CHIẾU CÔNG NỢ', '{Bang_Doi_Chieu_Cong_No}', P(B(I('Tôi xin chân thành cảm ơn!')), `${center}; ${ND}; margin-top:8pt`)); },
   bao_gia() {
-    const s = 'font-size:10.5pt';
-    return letterhead({ size: 9.5, bank: false, gap: 2 }).replace(P('Website: {Website_Don_Vi}', 'margin-bottom:2pt'), '')
-      + P(`<span style="font-size:17pt">${B('BÁO GIÁ')}</span>`, `${center}; margin-top:8pt; margin-bottom:6pt`)
+    const s = ND;
+    return letterhead({ bank: false, gap: 2 }).replace(P('Website: {Website_Don_Vi}', 'margin-bottom:2pt'), '')
+      + TTs('BÁO GIÁ', 'margin-top:8pt; margin-bottom:6pt')
       + P(B('Kính gửi: {Kinh_Gui}'), s) + P('Địa chỉ: {Dia_Chi_Bao_Gia}', s) + P('Địa điểm công trình: {Dia_Diem_Cong_Trinh}', `${s}; margin-bottom:4pt`)
-      + P('Trước tiên, công ty gửi lời cảm ơn đến Quý khách hàng đã quan tâm đến sản phẩm của công ty chúng tôi.', 'font-size:10pt')
-      + P('Chúng tôi xin gửi Quý khách hàng báo giá dưới đây:', 'font-size:10pt; margin-bottom:5pt')
+      + P('Trước tiên, công ty gửi lời cảm ơn đến Quý khách hàng đã quan tâm đến sản phẩm của công ty chúng tôi.', ND)
+      + P('Chúng tôi xin gửi Quý khách hàng báo giá dưới đây:', `${ND}; margin-bottom:5pt`)
       + P('{Bang_Bao_Gia}') + P('{Luu_Y_Bao_Gia}')
       + P(I('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${right}; ${s}; margin-top:8pt`);
   },
 };
-// Giấy đề nghị tạm ứng / thanh toán theo mẫu giấy đề nghị của công ty (Word): chữ 13, giãn dòng như Word 1,5 dòng, thụt đầu dòng 2 chữ;
+// Giấy đề nghị tạm ứng / thanh toán theo mẫu giấy đề nghị của công ty (Word): chữ 12 (quốc hiệu đầu trang 10, tiêu đề 15), giãn dòng như Word 1,5 dòng, thụt đầu dòng 2 chữ;
 // các khoản tiền thụt vào cùng đầu dòng, số tiền canh phải kèm chữ "đồng"; ngày và người đề nghị canh giữa ở nửa phải trang.
 // Khoảng cách tính theo cỡ chữ (em) để in "chữ 80%" vẫn đúng tỷ lệ của mẫu.
 function requestTpl(isAdv) {
-  const LH = 'line-height:1.85'; const s = `font-size:13pt; ${LH}`;
+  const LH = 'line-height:1.85'; const s = `${ND}; ${LH}`;
   const para = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
   const ind = (h, st = '') => para(h, `text-indent:2em${st ? '; ' + st : ''}`);
   const rows = isAdv ? [['{Nhan_Gia_Tri_De_Nghi}', '{Tong_Gia_Tri_Hop_Dong}'], ['{Nhan_Tam_Ung}', '{So_Tien_Tam_Ung}']]
     : [['{Nhan_Gia_Tri_De_Nghi}', '{Gia_Tri_Da_Giao}'], ['Số tiền đã tạm ứng / thanh toán', '{Da_Tam_Ung}'], ['Số tiền còn lại cần thanh toán', '{Con_Lai_Can_TT}']];
-  const cell = (h, st = '') => ({ h: P(h, `font-size:13pt; line-height:1.7${st ? '; ' + st : ''}`) });
-  const bank = 'font-size:13pt; line-height:2.05';
-  return P(B(NATION), `${center}; font-size:12pt; line-height:1.65`) + P(B(MOTTO), `${center}; font-size:12pt; line-height:1.65`) + P('-----------', `${center}; font-size:12pt; line-height:1.65`)
-    + P(`<span style="font-size:20pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; font-size:20pt; line-height:1.2; margin-top:0.55em; margin-bottom:1em`)
+  const cell = (h, st = '') => ({ h: P(h, `${ND}; line-height:1.7${st ? '; ' + st : ''}`) });
+  const bank = `${ND}; line-height:2.05`;
+  return P(B(NATION), `${center}; ${HD}; line-height:1.65`) + P(B(MOTTO), `${center}; ${HD}; line-height:1.65`) + P('-----------', `${center}; ${HD}; line-height:1.65`)
+    + P(`<span style="font-size:${FIX_SIZES.title}pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; font-size:${FIX_SIZES.title}pt; line-height:1.2; margin-top:0.55em; margin-bottom:1em`)
     + para(`<u>${B('Kính gửi:')}</u> ${B('{Khach_Hang_In_Hoa}')}`, center) + para('Địa chỉ: {Dia_Chi_Khach_Hang}', `${center}; margin-bottom:1.35em`)
     + ind('Lời đầu tiên, {Ten_Phap_Ly} xin trân trọng cảm ơn sự hợp tác và tin cậy của Quý khách hàng trong thời gian vừa qua.')
     // Căn cứ: tạm ứng theo hợp đồng hoặc đơn đặt hàng; thanh toán theo hợp đồng (nếu có) và bảng đối chiếu công nợ (số tiền lấy đúng theo bảng đối chiếu)
     + ind('{Can_Cu_De_Nghi}')
     + ind(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng' : 'thanh toán'} số tiền theo {Theo_De_Nghi} là:`)
-    + table([24, '*', 122, 140], rows.map(([l, tk]) => [cell(''), cell(`- ${l}:`), cell(`${tk}&nbsp;đồng`, right), cell('')]), { border: false, size: 13 })
+    + table([24, '*', 122, 140], rows.map(([l, tk]) => [cell(''), cell(`- ${l}:`), cell(`${tk}&nbsp;đồng`, right), cell('')]), { border: false, size: ND })
     + ind(I('(Bằng chữ: {So_Tien_De_Nghi_Bang_Chu})'))
     + para('Quý khách hàng thanh toán cho chúng tôi bằng chuyển khoản theo thông tin sau:')
     + P(B('Thông tin chuyển khoản:'), bank) + P('Chủ tài khoản: {Ten_Phap_Ly}', bank) + P('Số tài khoản: {So_TK_Don_Vi}', bank) + P('{Ngan_Hang_Don_Vi}', bank)
     + P(I('Rất mong sự hợp tác của Quý khách hàng!'), `${center}; ${s}`)
-    + table(['*', 292], [[cell(''), { h: P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${center}; ${s}`) + P(B(isAdv ? 'Người đề nghị tạm ứng' : 'Người đề nghị thanh toán'), `${center}; ${s}`) }]], { border: false, size: 13 });
+    + table(['*', 292], [[cell(''), { h: P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${center}; ${s}`) + P(B(isAdv ? 'Người đề nghị tạm ứng' : 'Người đề nghị thanh toán'), `${center}; ${s}`) }]], { border: false, size: ND });
 }
 // Bảng đối chiếu: tên viết tắt + số bên trái, quốc hiệu bên phải; khách hàng canh trái; ngày và chữ ký canh giữa
-function reconcileTpl(title, tableTok, after, { titleSize = 15, underline = false } = {}) {
+function reconcileTpl(title, tableTok, after, { underline = false } = {}) {
   const motto = underline ? `<u>${MOTTO}</u>` : MOTTO;
-  const s = 'font-size:11pt; margin-top:5pt';
-  return table(['*', '*'], [[{ h: P('{Ten_Viet_Tat}', 'font-size:8pt; margin-top:3pt') + P('Số:......./ĐCCN/{Ma_Don_Vi_Ngan}', 'font-size:8pt; margin-top:6pt') },
-    { h: P(B(NATION), `${center}; font-size:12pt`) + P(motto, `${center}; font-size:11.5pt; margin-top:4pt`) }]], { border: false })
-    + P(`<span style="font-size:${titleSize}pt">${B(title)}</span>`, `${center}; margin-top:16pt`)
-    + P(B('{Can_Cu_Doi_Chieu}'), `${center}; font-size:11pt; margin-top:2pt; margin-bottom:10pt`)
+  const s = `${ND}; margin-top:5pt`;
+  return table(['*', '*'], [[{ h: P('{Ten_Viet_Tat}', 'margin-top:3pt') + P('Số:......./ĐCCN/{Ma_Don_Vi_Ngan}', 'margin-top:6pt') },
+    { h: P(B(NATION), center) + P(motto, `${center}; margin-top:4pt`) }]], { border: false, size: HD })
+    + TTs(title, 'margin-top:16pt')
+    + P(B('{Can_Cu_Doi_Chieu}'), `${center}; ${ND}; margin-top:2pt; margin-bottom:10pt`)
     + P(B('KHÁCH HÀNG: {Khach_Hang_In_Hoa}'), s) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', s) + P('Số điện thoại: {So_Dien_Thoai}', `${s}; margin-bottom:10pt`)
-    + P(tableTok) + P(`${B('Ghi chú:')} {Ghi_Chu}`, 'font-size:11pt; margin-top:6pt') + after
-    + P(B('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${center}; font-size:11pt; margin-top:8pt`)
-    + sign([{ title: 'Đại diện bên mua' }, { title: 'Đại diện bên bán' }], { size: 11, space: 5, mt: 4 });
+    + P(tableTok) + P(`${B('Ghi chú:')} {Ghi_Chu}`, `${ND}; margin-top:6pt`) + after
+    + P(B('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${center}; ${ND}; margin-top:8pt`)
+    + sign([{ title: 'Đại diện bên mua' }, { title: 'Đại diện bên bán' }], { size: ND, space: 5, mt: 4 });
 }
 
 // Mẫu gợi ý thêm (chọn ở "Chọn mẫu gợi ý" trong trình sửa): hóa đơn / phiếu thu khổ giấy cuộn K80
@@ -437,7 +447,7 @@ export function suggestedTemplates(type) { return (SUGGESTED[type] || []).map((t
 const TYPE_MARGIN = { don_dat_hang: { top: 15, right: 18, bottom: 15, left: 20 }, de_nghi_tam_ung: { top: 20, right: 20, bottom: 15, left: 19 }, de_nghi_tt: { top: 20, right: 20, bottom: 15, left: 19 } };
 export function defaultTemplate(type, ds) {
   const cfg = ds?.types?.[type] || {};
-  return { id: 'default', name: `Mẫu ${DOC_TYPES[type].label.toLowerCase()}`, html: withBaseSize(BUILDERS[type](ds), ds?.base ?? 0), paper: 'A4', orient: 'portrait', margin: { ...(TYPE_MARGIN[type] || DEFAULT_MARGIN) }, sep: cfg.sep || DOC_TYPES[type].sep, builtin: true };
+  return { id: 'default', name: `Mẫu ${DOC_TYPES[type].label.toLowerCase()}`, html: withBaseSize(BUILDERS[type](ds), FIX_SIZES.body), paper: 'A4', orient: 'portrait', margin: { ...(TYPE_MARGIN[type] || DEFAULT_MARGIN) }, sep: cfg.sep || DOC_TYPES[type].sep, builtin: true };
 }
 // Danh sách mẫu của một loại: mẫu riêng đã lưu, chưa có thì mẫu mặc định
 export function templatesFor(ds, type) {

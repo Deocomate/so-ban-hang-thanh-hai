@@ -930,7 +930,7 @@ function IssuerSettings() {
           <Field label="Phông chữ mặc định của mẫu in" hint="Dùng cho chữ chưa chọn phông riêng trong mẫu. Phông được nhúng sẵn trong PDF nên máy nào mở cũng giống nhau.">
             <Select value={f.font} onChange={(v) => setF((s) => ({ ...s, font: v }))} options={[{ value: 'Arimo', label: 'Arial (Arimo) — chữ không chân' }, { value: 'Tinos', label: 'Times New Roman (Tinos) — chữ có chân' }]} />
           </Field>
-          <Field label="Cỡ chữ cơ bản" hint="Chữ nhỏ hơn cỡ này trong mẫu được nâng lên; tiêu đề lớn giữ nguyên. Giấy cuộn K80/K58 giữ cỡ của mẫu.">
+          <Field label="Cỡ chữ cơ bản" hint="Dùng cho hợp đồng và văn bản công ty: chữ nhỏ hơn cỡ này được nâng lên. Chứng từ bán hàng (hóa đơn, đơn đặt hàng, phiếu…) in cỡ cố định: đầu trang 10, tiêu đề 15, ghi chú 9, còn lại 12.">
             <Select value={String(f.base)} onChange={(v) => setF((s) => ({ ...s, base: Number(v) }))}
               options={[...BASE_SIZES.map((n) => ({ value: String(n), label: `${n} pt${n === DEFAULT_BASE ? ' (mặc định)' : ''}` })), { value: '0', label: 'Giữ đúng cỡ chữ trong mẫu' }]} />
           </Field>

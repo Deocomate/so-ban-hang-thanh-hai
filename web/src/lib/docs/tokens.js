@@ -319,11 +319,11 @@ export function tokenValues(type, data, ds, info, sep = ',') {
   }
   // Đơn đặt hàng cá nhân: vận chuyển / đặt cọc bằng 0 thì ẩn dòng; mục II: địa chỉ nhận hàng (mặc định địa chỉ khách), điều khoản sửa được, số tài khoản bên B
   if (type === 'don_dat_hang_cn') {
-    const P10 = 'font-size:10pt; line-height:1.4'; const addr = String(info.recv_address || c.address || o.customer_address || '').trim();
+    const P12 = 'font-size:12pt; line-height:1.4'; const addr = String(info.recv_address || c.address || o.customer_address || '').trim();
     const bank = String(prof.bank_line || '').trim();
     Object.assign(v, { Phi_Van_Chuyen: ship > 0 ? N(ship) : '', Da_Thanh_Toan: paid > 0 ? N(paid) : '',
-      Dieu_Khoan_Giao_Nhan: ddhTerms([`- Địa chỉ nhận hàng: ${addr}`, ...cnTerms(info).rest.split('\n'), cnTimeLine(cnTerms(info).days)], P10),
-      Dieu_Khoan_Thanh_Toan: ddhTerms([...String(info.cn_thanh_toan ?? DDH_CN_THANH_TOAN).split('\n'), bank ? `- Số tài khoản: ${bank}` : ''], P10) });
+      Dieu_Khoan_Giao_Nhan: ddhTerms([`- Địa chỉ nhận hàng: ${addr}`, ...cnTerms(info).rest.split('\n'), cnTimeLine(cnTerms(info).days)], P12),
+      Dieu_Khoan_Thanh_Toan: ddhTerms([...String(info.cn_thanh_toan ?? DDH_CN_THANH_TOAN).split('\n'), bank ? `- Số tài khoản: ${bank}` : ''], P12) });
   }
   return { v, items, pays, due };
 }
@@ -338,7 +338,7 @@ function repNames(raw) {
   return { head: name ? `${m ? titleCase(m[1]) + ' ' : ''}${upper(name)}` : '', sign: titleCase(name) };
 }
 // Điều khoản nhiều dòng: "- " gạch đầu dòng, "+ " ý con thụt vào; **đậm**, *nghiêng*
-const DDH_P = 'font-size:13pt; line-height:1.5';
+const DDH_P = 'font-size:12pt; line-height:1.5';
 function ddhTerms(lines, p = DDH_P) {
   const rich = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
   const html = lines.map((ln) => String(ln || '').trimEnd()).filter((ln) => ln.trim()).map((ln) => {
@@ -376,7 +376,7 @@ function orderForm(data, info, N, legal, net, orderVat, ds, prof) {
 // Hợp đồng vận chuyển: SĐT hai bên, thời gian vận chuyển (đến ngày trống = từ ngày + số ngày tối đa), điều khoản dựng sẵn
 const longDate = (iso) => { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return y ? `ngày ${d} Tháng ${m} Năm ${y}` : 'ngày ..... Tháng ..... Năm .........'; };
 // Đoạn **đậm**, nhãn "Điều …" gạch chân như mẫu HĐVC của xưởng
-const termsHtml = (txt, days) => String(txt || '').replace('{days}', esc(days)).split('\n').map((ln) => `<p style="font-size:10.5pt; margin-top:3pt; line-height:1.35">${
+const termsHtml = (txt, days) => String(txt || '').replace('{days}', esc(days)).split('\n').map((ln) => `<p style="font-size:12pt; margin-top:3pt; line-height:1.35">${
   richText(ln).replace(/<strong>(Điều [IVX]+)(:?)<\/strong>/, '<strong><u>$1</u></strong>$2')}</p>`).join('');
 function transportValues(info, docDay) {
   const days = String(info.transit_days || '04');
@@ -450,7 +450,7 @@ function qtyTable(data, N) {
   for (const g of t.groups) body.push([{ text: dmy(g.date), sub: g.sub, align: 'center' }, ...t.cols.map((c) => val(g.qty(c.pid)))]);
   body.push([{ text: 'Tổng đã giao', b: true, align: 'center' }, ...t.cols.map((c) => ({ text: N(c.delivered), align: 'center', b: true }))]);
   if (t.hasOrder) body.push([{ text: 'Còn phải giao', b: true, align: 'center' }, ...t.cols.map((c) => ({ text: N(c.remaining), align: 'center', b: true }))]);
-  return htmlTable([data.invs ? 'Ngày / Hóa đơn' : 'Ngày', ...t.cols.map((c) => c.name)], body, [90, ...t.cols.map(() => '*')], 11);
+  return htmlTable([data.invs ? 'Ngày / Hóa đơn' : 'Ngày', ...t.cols.map((c) => c.name)], body, [90, ...t.cols.map(() => '*')], 12);
 }
 
 // Số liệu bảng đối chiếu công nợ: nhóm dòng hàng (đợt giao / hóa đơn), tiền hàng, VAT, cước, hàng trả, các lần thu
@@ -545,7 +545,7 @@ function payTable(data, N, info = {}) {
   if (due < 0) body.push(sumRow('Tiền cọc / khách trả trước còn lại', -due));
   body.push(span(`Bằng chữ: ${moneyWords(owe, false)}.`, { i: true, align: 'center' }));
   const head = ['STT', 'Ngày giao', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền', 'Tổng cộng'];
-  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: owe, total: f.total, paid };
+  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 12), due: owe, total: f.total, paid };
 }
 
 // Biên bản đối chiếu công nợ của đơn thanh toán theo tiến độ giao hàng, lũy kế đến hết ngày chốt (ngày trên biên bản):
@@ -602,7 +602,7 @@ function progressTable(data, N, info = {}) {
   body.push(sumRow(over ? 'Khách đã thanh toán dư' : `Còn thanh toán = (1) − (2)${prev ? ' − (3a) − (3b)' : showDep ? ' − (3)' : ''}`, amount));
   body.push(span(`Bằng chữ: ${moneyWords(amount, false)}.`, { i: true, align: 'center' }));
   const head = ['STT', 'Ngày giao', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền', 'Tổng cộng'];
-  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: over ? 0 : amount, total: st.due, paid: st.due - st.remaining, progress: ratio };
+  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 12), due: over ? 0 : amount, total: st.due, paid: st.due - st.remaining, progress: ratio };
 }
 function quoteTable(q, N) {
   const g = quoteGrid(q, N, { image: (src) => ({ h: `<img src="${src}" style="width:50px">`, align: 'center' }) });
