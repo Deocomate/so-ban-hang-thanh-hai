@@ -5,7 +5,7 @@ import { packView } from '../lib/book-profile.js';
 import { dmy, money } from '../lib/format.js';
 import { saveFile } from '../lib/excel.js';
 import { Btn, Loading, ErrorBox, Note, Modal, Field, Input, TextArea, Select, DateInput, NumInput, Check, Section, Tabs, ConfirmBtn } from '../components/ui.jsx';
-import { DOC_TYPES, DEFAULT_TEXTS, docSettings, loadDocData, defaults, currentInfo, editableFields, infoRef, profileFor, profileFromBook, PER_DELIVERY, RECONCILE, isCompany, OFFSET_KEY, pendingOffset, offsetDate, progressRound, HEADER_FIELDS, headerKey, BASE_SIZES, DEFAULT_BASE } from '../lib/docs/model.js';
+import { DOC_TYPES, DEFAULT_TEXTS, docSettings, loadDocData, defaults, currentInfo, editableFields, infoRef, profileFor, profileFromBook, COMPANY_ONLY, companyProfile, PER_DELIVERY, RECONCILE, isCompany, OFFSET_KEY, pendingOffset, offsetDate, progressRound, HEADER_FIELDS, headerKey, BASE_SIZES, DEFAULT_BASE } from '../lib/docs/model.js';
 import { VatReminder, VatReminderPopup } from '../components/VatReminder.jsx';
 import { buildPrintDoc, templatesFor, PAPERS, applyExportOpts, EXPORT_SCALES, pageSize } from '../lib/docs/templates.js';
 import { openTemplateEditor } from '../lib/docs/editor-link.js';
@@ -690,7 +690,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
                     options={[{ value: '', label: 'Cả đơn (hàng còn trong đơn)' }, ...dels.map((d) => ({ value: d.id, label: `Phiếu giao ${d.code} · ${dmy(d.delivery_date)}` }))]} />
                 </Field>
               )}
-              {ds.profiles.length > 1 && (
+              {ds.profiles.length > 1 && !(COMPANY_ONLY.includes(type) && companyProfile(ds)) && (
                 <Field label="Đơn vị đứng tên">
                   <Select value={profileFor(ds, type, info).id} onChange={(v) => setEdit((s) => ({ ...s, [`profile_${type}`]: v }))}
                     options={ds.profiles.map((p) => ({ value: p.id, label: p.legal_name || p.name }))} />
@@ -712,7 +712,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
                 );
               })}
               {!canSave && <div className="muted small">Bạn không có quyền lưu thay đổi; nội dung sửa ở đây chỉ dùng cho lần tải này.</div>}
-              {type === 'yeu_cau_vat' && <div className="muted small">Thông tin bên mua lấy từ thẻ "Thông tin xuất hóa đơn" của khách. Đơn giá là giá trước thuế; cước vận chuyển và chiết khấu của đơn được thêm thành dòng riêng.</div>}
+              {type === 'yeu_cau_vat' && <div className="muted small">Thông tin bên mua lấy từ thẻ "Thông tin xuất hóa đơn" của khách. Đơn giá là giá trước thuế; cước vận chuyển và chiết khấu của đơn được thêm thành dòng riêng (chọn "Không xuất cước vận chuyển" để bỏ dòng cước). Đầu phiếu luôn là Công ty vì chỉ công ty mới xuất được hóa đơn.</div>}
               {type === 'hoa_don' && <div className="muted small">Nợ cũ tự tính = công nợ hiện tại của khách trừ phần của đơn này. Tổng số hộp không tự cộng: điền số hộp thực tế (để trống thì in chỗ chấm để viết tay). Ô Quy cách từng dòng để trống thì in quy cách tự tính (chữ mờ); gõ vào để in đúng cách đóng thực tế.</div>}
             </SideGroup>}
             {ready && type === 'doi_chieu_tt' && data.payBase && data.o && <ReceiptAlloc order={data.o} cutoff={String(info.date_doi_chieu_tt || '').slice(0, 10)}

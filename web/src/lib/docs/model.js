@@ -112,8 +112,16 @@ export const HEADER_FIELDS = [['name', 'Tên in đầu trang'], ['legal_name', '
   ['website', 'Website'], ['tax_code', 'Mã số thuế'], ['bank_line', 'Số tài khoản'], ['representative', 'Người đại diện']];
 export const headerKey = (type, k) => `hdr_${type}_${k}`;
 // Đơn vị đứng tên: chọn riêng trên chứng từ (info) nếu có, không thì theo cài đặt của loại chứng từ; kèm phần đầu trang đã sửa
+// Phiếu yêu cầu xuất hóa đơn VAT: chỉ công ty mới xuất được hóa đơn, nên luôn do Công ty đứng tên (ưu tiên Công ty Thanh Hải)
+export const COMPANY_ONLY = ['yeu_cau_vat'];
+const isCompanyProfile = (p) => /^công ty/i.test(String(p.legal_name || p.name || '').trim());
+export function companyProfile(ds) {
+  const cos = ds.profiles.filter(isCompanyProfile);
+  return cos.find((p) => /thanh hải/i.test(String(p.legal_name || p.name || ''))) || cos[0] || null;
+}
 export function profileFor(ds, type, info) {
-  const p = ds.profiles.find((x) => x.id === (info?.[`profile_${type}`] || ds.types[type].profile)) || ds.profiles[0];
+  const co = COMPANY_ONLY.includes(type) ? companyProfile(ds) : null;
+  const p = co || ds.profiles.find((x) => x.id === (info?.[`profile_${type}`] || ds.types[type].profile)) || ds.profiles[0];
   if (!info) return p;
   const o = {};
   for (const [k] of [...HEADER_FIELDS, ['logo']]) { const v = info[headerKey(type, k)]; if (v) o[k] = String(v).trim() === '-' ? '' : v; }
@@ -448,6 +456,8 @@ function packFields(type, data, info) {
   if (packHidden(type, info)) return pick;
   return [...pick, ...goodsLines(type, data).map((l) => ({ key: l.key, label: `Quy cách: ${l.name}`, wide: true, placeholder: l.autoPack || 'Trống = không ghi quy cách' }))];
 }
+// Phiếu yêu cầu xuất hóa đơn: 'khong' = không đưa dòng cước vận chuyển của đơn vào hóa đơn
+export const VAT_SHIP_KEY = 'vat_ship';
 export function editableFields(type, data, info) { return [...baseFields(type, data, info), ...packFields(type, data, info)]; }
 function quoteFields(data) {
   const cur = prodTime(data.q?.body?.terms);
@@ -511,6 +521,8 @@ function baseFields(type, data, info) {
   if (type === 'yeu_cau_vat') return [D, { key: 'vat_unit', label: 'Tên đơn vị mua hàng', wide: true }, { key: 'vat_tax_code', label: 'Mã số thuế' },
     { key: 'vat_buyer', label: 'Họ tên người mua hàng' }, { key: 'vat_address', label: 'Địa chỉ xuất hóa đơn', wide: true }, { key: 'vat_email', label: 'Email nhận hóa đơn' },
     { key: 'vat_pay_method', label: 'Hình thức thanh toán' }, { key: 'vat_bank', label: 'Số tài khoản bên mua' }, { key: 'vat_rate', label: 'Thuế suất GTGT (%)', kind: 'num' },
+    { key: VAT_SHIP_KEY, label: 'Cước vận chuyển trên hóa đơn', kind: 'select', wide: true,
+      options: [{ value: '', label: 'Xuất cả cước vận chuyển' }, { value: 'khong', label: 'Không xuất cước vận chuyển' }] },
     { ...NOTE, label: 'Ghi chú đơn hàng' }, { key: 'vat_note', label: 'Ghi chú cho kế toán', wide: true }];
   if (type === 'cn_xuat_xuong') return [D, { key: 'cert_buyer', label: 'Đơn vị mua hàng', wide: true }, { key: 'cert_address', label: 'Địa chỉ đơn vị mua', wide: true },
     { key: 'cert_project', label: 'Dự án', wide: true }, { key: 'cert_site', label: 'Địa điểm', wide: true }, { key: 'cert_result', label: 'Kết luận', wide: true }, NOTE];

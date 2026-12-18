@@ -309,7 +309,7 @@ Hiện tại trạng thái vận đơn được cập nhật bằng tay hoặc t
 
 **Mọi giấy tờ của một hóa đơn ở cùng một chỗ:** mở chi tiết hóa đơn (trang Hóa đơn, Đặt hàng, hoặc hồ sơ khách → Lịch sử bán / trả hàng), bấm nút **Giấy tờ** ở cuối, hoặc vào thẻ **Giấy tờ**. Giấy tờ xếp theo trình tự công việc:
 
-- **Bán hàng:** Hóa đơn bán hàng, Đơn đặt hàng (đơn đặt), Phiếu yêu cầu xuất hóa đơn VAT (khách công ty).
+- **Bán hàng:** Hóa đơn bán hàng, Đơn đặt hàng (đơn đặt), Phiếu yêu cầu xuất hóa đơn VAT (khách công ty; đầu phiếu luôn là Công ty Thanh Hải vì chỉ công ty mới xuất được hóa đơn; trên hộp in chọn được "Không xuất cước vận chuyển" để bỏ dòng cước khỏi hóa đơn).
 - **Đóng & giao hàng:** Phiếu đóng hàng, Biên bản bàn giao, Phiếu xuất kho, Hợp đồng vận chuyển, Giấy chứng nhận xuất xưởng.
 - **Đối chiếu sau giao hàng** (khi đơn đã giao): Đối chiếu công nợ, Đối chiếu số lượng.
 

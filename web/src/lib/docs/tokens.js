@@ -400,9 +400,11 @@ function vatRequest(v, items, data, info, N, goods) {
   const disc = perDel ? 0 : Math.max(0, goods - Number(o.goods_total || 0));
   const extra = (name, amount) => items.push({ STT: String(items.length + 1), Ma_Hang: '', Ten_Hang: name, Ghi_Chu_Hang: '', Quy_Cach: '', Quy_Cach_Ghi_Chu: '',
     So_Luong: N(1), Don_Vi_Tinh: '', Don_Vi_Tinh_Thuong: '', Don_Gia: N(amount), Thanh_Tien: N(amount), So_Hop: '', Kg_Moi_Hop: '', Trong_Luong: '' });
-  if (ship > 0) extra('Cước vận chuyển', ship);
+  // Chọn "Không xuất cước vận chuyển" trên hộp in: bỏ dòng cước, tiền thuế và tổng chỉ tính trên tiền hàng
+  const shipOut = info.vat_ship === 'khong' ? 0 : ship;
+  if (shipOut > 0) extra('Cước vận chuyển', shipOut);
   if (disc > 0) extra('Chiết khấu thương mại', -disc);
-  const base = goods + ship - disc;
+  const base = goods + shipOut - disc;
   const rate = Number(String(info.vat_rate ?? '').replace(',', '.')) || 0;
   const tax = Math.round(base * rate / 100); const total = base + tax;
   return Object.assign(v, {

@@ -9,7 +9,7 @@ const FIELDS = ['recv_name', 'recv_phone', 'recv_address', 'driver_name', 'drive
   'date_phieu_xuat_kho', 'profile_hoa_don', 'profile_don_dat_hang', 'profile_don_dat_hang_cn', 'profile_bien_ban', 'profile_phieu_xuat_kho', 'profile_phieu_thu', 'profile_hd_van_chuyen', 'profile_de_nghi_tam_ung', 'profile_doi_chieu_sl', 'profile_doi_chieu_tt', 'profile_de_nghi_tt',
   'date_hd_van_chuyen', 'date_de_nghi_tam_ung', 'date_doi_chieu_sl', 'date_doi_chieu_tt', 'date_de_nghi_tt', 'vehicle', 'id_no', 'transit_days', 'freight_note', 'pay_at', 'carrier_party', 'carrier_address',
   // Phiếu yêu cầu xuất hóa đơn VAT; vat_skip = '1': đơn không cần xuất hóa đơn (tắt lời nhắc)
-  'date_yeu_cau_vat', 'profile_yeu_cau_vat', 'vat_buyer', 'vat_unit', 'vat_tax_code', 'vat_address', 'vat_email', 'vat_pay_method', 'vat_bank', 'vat_rate', 'vat_note', 'vat_skip',
+  'date_yeu_cau_vat', 'profile_yeu_cau_vat', 'vat_buyer', 'vat_unit', 'vat_tax_code', 'vat_address', 'vat_email', 'vat_pay_method', 'vat_bank', 'vat_rate', 'vat_note', 'vat_skip', 'vat_ship',
   // Giấy chứng nhận xuất xưởng
   'date_cn_xuat_xuong', 'profile_cn_xuat_xuong', 'cert_buyer', 'cert_address', 'cert_project', 'cert_site', 'cert_result',
   // Phiếu đóng hàng
