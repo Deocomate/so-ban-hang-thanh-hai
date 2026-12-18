@@ -866,3 +866,18 @@ export function backfill_direct_receipts(p) {
   }
   return { dry_run: dry, count: plan.length, items: plan, skipped, backup_file: p.backup_file ?? null };
 }
+
+// Giá lần gần nhất đã bán cho một khách, theo từng mặt hàng: lên đơn mới cho khách quen thì tự lấy lại giá cũ.
+// Bỏ qua khách lẻ (KL, nhiều người khác nhau) và đơn đã hủy / dòng đã hủy hết. Giá trả về theo đơn vị cơ bản (chưa trừ chiết khấu dòng).
+export function last_prices(p) {
+  const c = one(`select id, book_id, code from customers where id = ?`, p.customer_id);
+  if (!c) return [];
+  requirePerm(c.book_id, 'ban_hang');
+  if (c.code === 'KL') return [];
+  return all(`select product_id, unit_price, discount_pct, unit_name, unit_conv, order_date, order_code from (
+      select l.product_id, l.unit_price, l.discount_pct, l.unit_name, l.unit_conv, o.order_date, o.code as order_code,
+        row_number() over (partition by l.product_id order by o.order_date desc, o.created_at desc, l.line_no desc) as rn
+      from sales_order_lines l join sales_orders o on o.id = l.order_id
+      where o.customer_id = ? and o.book_id = ? and o.status <> 'huy' and l.qty - l.cancelled_qty > 0 and o.id is not ?)
+    where rn = 1`, c.id, c.book_id, p.except_order_id || null);
+}

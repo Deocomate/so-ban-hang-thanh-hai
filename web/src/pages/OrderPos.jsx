@@ -4,7 +4,7 @@
 import { PAY_TERMS } from '../lib/pay-term.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useAction, useQ } from '../lib/store.jsx';
-import { money, qty as fq, todayVN, match, searchRank } from '../lib/format.js';
+import { money, qty as fq, todayVN, match, searchRank, dmy } from '../lib/format.js';
 import { useProducts, useCustomers, useFunds, productSub, priceOf, unitsOf, findUnit, usePriceBooks, booksFor, autoBookFor, groupNames, priceSourceOptions, parsePriceSource, priceSourceValue, levelTier, priceChoices } from '../lib/lookups.js';
 import { DealPriceButton } from '../components/DealPrice.jsx';
 import { packing, packSpec, weightOf, fmtKg, groupLabel, isCompany } from '../lib/docs/model.js';
@@ -233,6 +233,34 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       price_book_id: own ? own.id : myBooks.some((b) => b.id === s.price_book_id) ? s.price_book_id : '' }));
   }, [cust?.id, cust?.kind, priceBooks.data]);
   const linePrice = (p, l) => priceOf(p, { tier, book: pbook, unit: findUnit(p, l.unit) });
+  // Khách quen: giá lần gần nhất đã bán cho khách này theo từng mặt hàng (khách lẻ không có).
+  // Thêm hàng khách đã từng lấy → tự lấy lại đúng giá và chiết khấu lần trước (ghi là giá riêng, đổi bảng giá không ghi đè).
+  const [lastP, setLastP] = useState({});
+  useEffect(() => {
+    if (!cust?.id || cust.code === 'KL') { setLastP({}); return undefined; }
+    let alive = true;
+    rpc('last_prices', { customer_id: cust.id, except_order_id: id || null })
+      .then((rows) => { if (alive) setLastP(Object.fromEntries(rows.map((r) => [r.product_id, r]))); })
+      .catch(() => { if (alive) setLastP({}); });
+    return () => { alive = false; };
+  }, [cust?.id, id]);
+  const lastFor = (p, unit) => {
+    const r = lastP[p.id];
+    if (!r) return null;
+    const conv = findUnit(p, unit)?.conv || 1;
+    return { unit_price: Math.round(r.unit_price * conv * 100) / 100, discount_pct: Number(r.discount_pct) || 0, manual: true, deal: true, last: { date: r.order_date, code: r.order_code } };
+  };
+  // Chọn khách sau khi đã gõ hàng / đổi sang khách khác: dòng chưa sửa giá tay lấy giá lần trước của khách mới;
+  // dòng đang mang giá lần trước của khách cũ mà khách mới chưa từng lấy thì về lại bảng giá
+  useEffect(() => {
+    setF((s) => ({ ...s, lines: s.lines.map((l) => {
+      const p = pmap[l.product_id];
+      if (!p || (l.manual && !l.last) || l.po_line_id) return l;
+      const lp = lastFor(p, l.unit);
+      if (lp) return { ...l, ...lp };
+      return l.last ? { ...l, unit_price: linePrice(p, l), discount_pct: grpPct, manual: false, deal: false, last: null } : l;
+    }) }));
+  }, [lastP]);
   // Đổi khách / bảng giá → giá các dòng chưa sửa tay theo mức giá của khách hoặc bảng giá
   useEffect(() => {
     setF((s) => ({ ...s, lines: s.lines.map((l) => (!l.manual && pmap[l.product_id] ? { ...l, unit_price: linePrice(pmap[l.product_id], l) } : l)) }));
@@ -257,7 +285,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       if (ex) { lastAdded.current = ex.key; return { ...s, lines: s.lines.map((l) => (l === ex ? { ...l, qty: (Number(l.qty) || 0) + 1 } : l)) }; }
       const key = ++seq; lastAdded.current = key;
       const l = { key, product_id: p.id, qty: 1, unit: p.unit, conv: 1, discount_pct: grpPct, note: p.order_note || '', manual: false };
-      return { ...s, lines: [...s.lines, { ...l, unit_price: linePrice(p, l) }] };
+      return { ...s, lines: [...s.lines, { ...l, unit_price: linePrice(p, l), ...lastFor(p, p.unit) }] };
     });
   };
   // Import file (menu ☰): thêm nhiều dòng từ Excel có cột Mã hàng, Số lượng, Đơn giá, Giảm giá (số tiền trên mỗi đơn vị)
@@ -272,8 +300,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
     setLine(l.key, { unit: u.name, conv: u.conv, unit_price: l.manual ? (Number(l.unit_price) || 0) / (l.conv || 1) * u.conv : linePrice(p, { unit: u.name }) });
   };
   // Giá riêng: khách deal lại giá một mặt hàng → khóa đơn giá dòng đó (lấy giá ở bảng giá khác hoặc tự nhập), đổi bảng giá của đơn không ghi đè
-  const setPrice = (l, v) => { if (Number(v) !== Number(l.unit_price)) setLine(l.key, { unit_price: v, manual: true, deal: true }); };
-  const resetDeal = (l) => { const p = pmap[l.product_id]; setLine(l.key, { deal: false, manual: false, ...(p ? { unit_price: linePrice(p, l) } : {}) }); };
+  const setPrice = (l, v) => { if (Number(v) !== Number(l.unit_price)) setLine(l.key, { unit_price: v, manual: true, deal: true, last: null }); };
+  const resetDeal = (l) => { const p = pmap[l.product_id]; setLine(l.key, { deal: false, manual: false, last: null, ...(p ? { unit_price: linePrice(p, l) } : {}) }); };
   const customDeal = (l) => {
     setLine(l.key, { deal: true, manual: true });
     const inp = rootRef.current?.querySelector(`[data-line="${l.key}"] .pos-price input`); inp?.focus(); inp?.select();
@@ -493,11 +521,12 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
                       {us.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}</select> : <span className="pos-unit">{l.unit || p.unit}</span>}
                   </div>
                   <div className={`pos-price${l.deal ? ' deal' : ''}`}>
-                    <span className="pos-price-head"><span className="muted small">{l.deal ? 'Giá riêng' : 'Đơn giá'}</span>
+                    <span className="pos-price-head"><span className="muted small">{l.last ? 'Giá lần trước' : l.deal ? 'Giá riêng' : 'Đơn giá'}</span>
                       {p.id && <DealPriceButton deal={l.deal} price={l.unit_price} onCustom={() => customDeal(l)} onReset={() => resetDeal(l)}
-                        onPick={(v) => setLine(l.key, { unit_price: v, manual: true, deal: true })}
+                        onPick={(v) => setLine(l.key, { unit_price: v, manual: true, deal: true, last: null })}
                         choices={priceChoices(p, { priceNames, books: myBooks, canCost: can('xem_gia_von'), custTier: cust ? custTier : null, unit: findUnit(p, l.unit) })} />}</span>
                     <NumInput suffix={false} value={l.unit_price} onChange={(v) => setPrice(l, v)} aria-label={l.deal ? 'Giá riêng' : 'Đơn giá'} />
+                    {l.last && <span className="pos-deal-list small muted" title="Giá và chiết khấu tự lấy theo lần gần nhất bán mặt hàng này cho khách">Bán ngày {dmy(l.last.date)}{l.last.code ? ` · ${l.last.code}` : ''}</span>}
                     {l.deal && p.id && linePrice(p, l) !== Number(l.unit_price) && <span className="pos-deal-list small muted">Bảng giá {money(linePrice(p, l))}</span>}
                   </div>
                   <label className="pos-ck"><span className="muted small">CK %</span><NumInput money={false} min={0} max={100} value={l.discount_pct} onChange={(v) => setLine(l.key, { discount_pct: v })} aria-label="Chiết khấu %" /></label>
