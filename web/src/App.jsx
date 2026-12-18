@@ -131,21 +131,25 @@ let activeDropdown = null; // ref tới hàm đóng của menu đang mở
 function Dropdown({ label, icon, active, align = 'left', className = '', btnClass = 'mnav', menuClass = '', noCaret, children }) {
   const [phase, setPhase] = useState('closed'); // closed → open → closing → closed
   const [side, setSide] = useState(align);
-  const menuRef = useRef(null); const ref = useRef(null); const timer = useRef(null); const closeRef = useRef(null);
+  // timer: chờ mở / chờ đóng khi rê chuột; exitTimer: hết hiệu ứng đóng thì gỡ hẳn menu.
+  // Tách riêng để rê chuột ra ngoài lúc menu đang đóng không hủy bước gỡ menu (menu bị kẹt lại trên màn hình).
+  const menuRef = useRef(null); const ref = useRef(null); const timer = useRef(null); const exitTimer = useRef(null); const closeRef = useRef(null);
   const show = phase === 'open';
   const close = () => {
-    clearTimeout(timer.current);
+    clearTimeout(timer.current); clearTimeout(exitTimer.current);
     setPhase((v) => (v === 'open' ? 'closing' : v));
-    timer.current = setTimeout(() => setPhase('closed'), DD_EXIT_MS);
+    exitTimer.current = setTimeout(() => setPhase('closed'), DD_EXIT_MS);
     if (activeDropdown === closeRef) activeDropdown = null;
   };
   closeRef.current = () => {
-    clearTimeout(timer.current);
+    clearTimeout(timer.current); clearTimeout(exitTimer.current);
     setPhase('closed');
     if (activeDropdown === closeRef) activeDropdown = null;
   };
+  // Bấm chọn một mục trong menu: tắt menu ngay, không chờ hiệu ứng
+  const pick = () => closeRef.current();
   const openNow = () => {
-    clearTimeout(timer.current);
+    clearTimeout(timer.current); clearTimeout(exitTimer.current);
     if (activeDropdown && activeDropdown !== closeRef) activeDropdown.current();
     activeDropdown = closeRef;
     setPhase('open');
@@ -159,7 +163,7 @@ function Dropdown({ label, icon, active, align = 'left', className = '', btnClas
     clearTimeout(timer.current);
     if (show) timer.current = setTimeout(close, DD_LEAVE_MS);
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(exitTimer.current); if (activeDropdown === closeRef) activeDropdown = null; }, []);
   // Thanh menu có thể xuống dòng: căn lại menu con nếu tràn khỏi mép màn hình
   useLayoutEffect(() => {
     if (phase === 'closed') { setSide(align); return; }
@@ -181,7 +185,7 @@ function Dropdown({ label, icon, active, align = 'left', className = '', btnClas
       <button type="button" className={`${btnClass}${active ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={show} onClick={() => (hover || !show ? openNow() : close())}>
         {icon && <Icon name={icon} size={17} />}{label}{!noCaret && <Icon name="down" size={14} className="dd-caret" />}
       </button>
-      {phase !== 'closed' && <div ref={menuRef} className={`dd-menu dd-${side} ${menuClass}${show ? '' : ' closing'}`} role="menu" onClick={close}>{children}</div>}
+      {phase !== 'closed' && <div ref={menuRef} className={`dd-menu dd-${side} ${menuClass}${show ? '' : ' closing'}`} role="menu" onClick={pick}>{children}</div>}
     </div>
   );
 }
